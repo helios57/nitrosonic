@@ -443,10 +443,11 @@ SDK 36. The bundle is the one from the workflow artifact `muplay-v0.3.2`. 301 wa
 Published 07:02, *Für interne Tester verfügbar*, reported by the session that uploads. 400 was in production review
 at the time and that review stayed as it was.
 
-### 402, handed over for the internal track, 2026-12-27
+### 402 went to the internal track, 2026-12-27
 
 `402 (0.4.2)` is the bundle from the workflow artifact `nitrosonic-v0.4.2`, for internal testing only.
-The upload is not confirmed yet.
+Published 05:28, *Für interne Tester verfügbar*, reported by the session that uploads. 400 was still in production review
+and that review stayed as it was.
 
 ### The two channels really are one certificate — measured 2026-09-08
 
