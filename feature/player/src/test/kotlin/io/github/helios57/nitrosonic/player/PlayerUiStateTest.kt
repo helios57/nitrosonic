@@ -235,4 +235,19 @@ class PlayerUiStateTest {
     assertThat(formatDuration(-1L)).isEqualTo("0:00")
     assertThat(formatDuration(Long.MIN_VALUE)).isEqualTo("0:00")
   }
+
+  /** What the two screens draw from. Different here means drawn anew four times a second. */
+  @Test
+  fun `a tick changes only where the song is`() {
+    val before = stateOf(playing, null, SongRating.Neutral, ratingFailed = false)
+    val after = stateOf(playing.copy(positionMs = 2_250L), null, SongRating.Neutral, ratingFailed = false)
+
+    assertThat(after).isNotEqualTo(before)
+    assertThat(after.standingStill()).isEqualTo(before.standingStill())
+    assertThat(after.shownPositionMs).isEqualTo(2_250L)
+    assertThat(stateOf(playing.copy(isPlaying = false), null, SongRating.Neutral, ratingFailed = false).standingStill())
+      .isNotEqualTo(before.standingStill())
+    assertThat(PlayerUiState.NothingPlaying.standingStill()).isEqualTo(PlayerUiState.NothingPlaying)
+    assertThat(PlayerUiState.NothingPlaying.shownPositionMs).isZero()
+  }
 }

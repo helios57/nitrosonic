@@ -61,6 +61,26 @@ sealed interface BookPlayerUiState {
 }
 
 /**
+ * Whether nobody could see [new] replace [old]. The player says where it is four times a second, and
+ * this screen counts in whole seconds: three of the four drew the same picture again.
+ */
+internal fun looksTheSame(old: BookPlayerUiState, new: BookPlayerUiState): Boolean =
+  old == new || (
+    old is BookPlayerUiState.Content && new is BookPlayerUiState.Content &&
+      old.toTheSecond() == new.toTheSecond()
+    )
+
+private fun BookPlayerUiState.Content.toTheSecond() = copy(
+  positionInChapterMs = positionInChapterMs / MILLIS_PER_SECOND,
+  bookPositionMs = bookPositionMs / MILLIS_PER_SECOND,
+  // Both follow from the two above and the speed, and would turn over at other moments.
+  chapterRemainingMs = 0L,
+  bookRemainingMs = 0L,
+)
+
+private const val MILLIS_PER_SECOND = 1_000L
+
+/**
  * Everything the player shows that does not move with the audio.
  *
  * Its own value because the player publishes four times a second. The bookmark rows are sorted and

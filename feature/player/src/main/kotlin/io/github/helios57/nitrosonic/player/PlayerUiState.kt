@@ -47,6 +47,20 @@ sealed interface PlayerUiState {
   ) : PlayerUiState
 }
 
+/**
+ * The state without where the song is, which changes four times a second while everything else on
+ * the screen stands still. The screens draw from this and read the position where it is drawn:
+ * measured on the emulator, the player drew itself anew for every tick and paused it drew nothing.
+ */
+internal fun PlayerUiState.standingStill(): PlayerUiState = when (this) {
+  PlayerUiState.NothingPlaying -> this
+  is PlayerUiState.Content -> copy(playback = playback.copy(positionMs = 0L), displayPositionMs = 0L)
+}
+
+/** Where the song is, for whoever draws it. */
+internal val PlayerUiState.shownPositionMs: Long
+  get() = (this as? PlayerUiState.Content)?.displayPositionMs ?: 0L
+
 /** The library and the artist to open for what is playing, or `null` while one of them is unknown. */
 internal val PlaybackState.artistAddress: Pair<Int, String>?
   get() = libraryId?.let { library -> artistId?.let { artist -> library to artist } }

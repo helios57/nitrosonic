@@ -47,7 +47,7 @@ Shuffle means "shuffle this library" — shuffling music can never pull an audio
 BROWSING THAT DOES NOT WAIT FOR THE NETWORK
 
 Your library is mirrored onto the phone, so browsing and searching are immediate. Sort albums by
-name, artist, or what was added or played last. An artist's page has everything of theirs.
+name, artist, or what was added or played last.
 
 THUMBS THAT STEER THE SHUFFLE
 
@@ -62,6 +62,7 @@ MADE FOR LISTENING WITH THE SCREEN OFF
 - Albums play through without gaps
 - Volume levelling from your files' ReplayGain tags
 - The seek bar works even on formats your server re-encodes on the fly
+- Lyrics that follow the song, if your server has them: tap a line to go there
 - A sleep timer that fades down and pauses, by the clock or at the end of the chapter or song;
   shake the phone for five more minutes
 
@@ -98,8 +99,7 @@ effects on sleep and focus are not proven.
 ASK FOR WHAT IS NOT THERE YET
 
 If you run Lidarr or Bindery, Nitrosonic talks to them: search both at once, ask for an album or an
-audiobook, and watch it turn up in your library. Each needs an https address — it will not send
-an API key over plain http.
+audiobook, and watch it turn up in your library. Each needs an https address.
 
 WHAT YOU LISTEN TO STAYS YOURS
 

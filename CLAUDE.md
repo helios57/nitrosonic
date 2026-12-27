@@ -2563,3 +2563,21 @@ twice for reasons that looked like the app and were not.
 
 A device build in CI needs a 4 GB Gradle heap (`mergeExtDexDebugAndroidTest` ran out at 2 GB), and
 `ci/device-tier.sh` splits a suite so that qemu stays under about 9 GB of the container's 13.
+
+## A song whose stored length is lost asks past its own end, and the 416 looked like a wrong file type
+
+Measured 2026-12-26. `CacheDataSource` keeps a song's length beside its bytes. With the bytes complete
+and the length gone, the player reads to the end and asks for one more byte; the server answers
+**416** with a `text/plain` page, `AudioOnlyDataSource` took that for "not audio", and the song failed
+on every play from then on. `OkHttpDataSource` already turns that 416 into "the end" and the length is
+stored again, so the check for the type has to let it through. Two things for a test of it:
+
+- **An MP3 with an `Info` header never asks past its end**, so the obvious fixture is green without the
+  fix. The live transcode does ask. `ReplayCacheTest.aSongWhoseLengthWasLost...` uses that one.
+- What loses the length in the first place is not known. It was found on an installed app, and
+  reproduced by removing `KEY_CONTENT_LENGTH` from the cache's index.
+
+## Compare two builds only after compiling both
+
+A freshly installed APK runs interpreted: the same player cost 18 % of a core instead of 11 %, which
+reads like a regression. `adb shell cmd package compile -m speed -f <package>` for each build first.

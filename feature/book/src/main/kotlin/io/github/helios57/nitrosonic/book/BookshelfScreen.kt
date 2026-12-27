@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.helios57.nitrosonic.designsystem.component.FAST_SCROLL_BAR_WIDTH
 import io.github.helios57.nitrosonic.designsystem.component.FastScrollBar
 import io.github.helios57.nitrosonic.designsystem.component.Message
 import io.github.helios57.nitrosonic.designsystem.component.fastScrollBuckets
@@ -124,8 +125,10 @@ internal fun BookshelfContent(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-              horizontal = NitrosonicSpacing.lg,
-              vertical = NitrosonicSpacing.md,
+              start = NitrosonicSpacing.lg,
+              end = if (showsIndex) FAST_SCROLL_BAR_WIDTH else NitrosonicSpacing.lg,
+              top = NitrosonicSpacing.md,
+              bottom = NitrosonicSpacing.md,
             ),
             verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
           ) {
@@ -150,8 +153,6 @@ internal fun BookshelfContent(
                     SortButton(
                       sort = state.sort,
                       onSort = onSort,
-                      // The index lies over the right edge of the list, and this is there too.
-                      modifier = if (showsIndex) Modifier.padding(end = NitrosonicSpacing.lg) else Modifier,
                     )
                   }
                 }

@@ -7,6 +7,8 @@ import io.github.helios57.nitrosonic.media.Repeat
 import io.github.helios57.nitrosonic.model.SkipLengths
 import io.github.helios57.nitrosonic.model.SleepTimerRequest
 import io.github.helios57.nitrosonic.model.SleepTimerState
+import io.github.helios57.nitrosonic.model.LyricLine
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -159,6 +161,13 @@ internal class InMemoryRatings : Ratings {
 
   private fun flowFor(songId: String) =
     ratings.getOrPut(songId) { MutableStateFlow(SongRating.Neutral) }
+}
+
+/** A line a second, more than fit on any screen. */
+internal val TIMED = SongLyrics(List(60) { LyricLine((it + 1) * 1_000L, "line $it") }, timed = true)
+
+internal object NoLyrics : Lyrics {
+  override suspend fun of(songId: String): SongLyrics? = null
 }
 
 /** A [SleepTimer] that runs from the moment it is started and never runs down. */

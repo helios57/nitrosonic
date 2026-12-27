@@ -11,6 +11,7 @@ import io.github.helios57.nitrosonic.model.ServerInfo
 import io.github.helios57.nitrosonic.model.Playlist
 import io.github.helios57.nitrosonic.model.PlaylistWithSongs
 import io.github.helios57.nitrosonic.model.Song
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.StreamFormat
 import io.github.helios57.nitrosonic.model.SubsonicCredentials
 
@@ -85,6 +86,9 @@ interface SubsonicSource {
    * to 500, which Navidrome enforces silently.
    */
   suspend fun getRandomSongs(musicFolderId: Int, size: Int): List<Song>
+
+  /** The words of a song, or `null` where the server has none for it. */
+  suspend fun getLyrics(songId: String): SongLyrics? = null
 
   /**
    * Every playlist the signed-in user can see.

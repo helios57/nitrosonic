@@ -9,6 +9,8 @@ import io.github.helios57.nitrosonic.media.Repeat
 import io.github.helios57.nitrosonic.model.SkipLengths
 import io.github.helios57.nitrosonic.model.SleepTimerRequest
 import io.github.helios57.nitrosonic.model.SleepTimerState
+import io.github.helios57.nitrosonic.model.LyricLine
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 import io.github.helios57.nitrosonic.model.StopMark
 import kotlinx.coroutines.Dispatchers
@@ -157,8 +159,9 @@ class PlayerViewModelTest {
     controls: FakePlaybackControls,
     ratings: FakeRatings = FakeRatings(),
     sleepTimer: FakeSleepTimer = FakeSleepTimer(),
+    words: FakeLyrics = FakeLyrics(),
   ): PlayerViewModel {
-    val viewModel = PlayerViewModel(controls, ratings, sleepTimer)
+    val viewModel = PlayerViewModel(controls, ratings, sleepTimer, words)
     backgroundScope.launch { viewModel.uiState.collect {} }
     return viewModel
   }
@@ -211,6 +214,83 @@ class PlayerViewModelTest {
     override fun cancel() {
       calls += "cancel"
     }
+  }
+
+  private class FakeLyrics(private val known: Map<String, SongLyrics> = emptyMap()) : Lyrics {
+    val asked = mutableListOf<String>()
+    var failWith: Exception? = null
+
+    override suspend fun of(songId: String): SongLyrics? {
+      asked += songId
+      failWith?.let { throw it }
+      return known[songId]
+    }
+  }
+
+  private val words = SongLyrics(listOf(LyricLine(1_000L, "one"), LyricLine(2_000L, "two")), timed = true)
+
+  @Test
+  fun `the words are those of the song playing, and a tick does not ask again`() = runTest(dispatcher) {
+    val controls = FakePlaybackControls()
+    val lyrics = FakeLyrics(mapOf("song-1" to words))
+    val viewModel = warm(controls, words = lyrics)
+    backgroundScope.launch { viewModel.lyrics.collect {} }
+    controls.publish(playing)
+    advanceUntilIdle()
+    controls.publish(playing.copy(positionMs = 2_250L))
+    advanceUntilIdle()
+
+    assertThat(viewModel.lyrics.value).isEqualTo(words)
+    assertThat(lyrics.asked).containsExactly("song-1")
+
+    controls.publish(playing.copy(mediaId = "song-2"))
+    advanceUntilIdle()
+
+    assertThat(viewModel.lyrics.value).isNull()
+    assertThat(lyrics.asked).containsExactly("song-1", "song-2")
+  }
+
+  @Test
+  fun `nobody watching the words means nobody asks for them, and a book has none`() = runTest(dispatcher) {
+    val controls = FakePlaybackControls()
+    val lyrics = FakeLyrics(mapOf("song-1" to words))
+    val viewModel = warm(controls, words = lyrics)
+    controls.publish(playing)
+    advanceUntilIdle()
+    assertThat(lyrics.asked).isEmpty()
+
+    controls.publish(playing.copy(mediaType = MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER))
+    backgroundScope.launch { viewModel.lyrics.collect {} }
+    advanceUntilIdle()
+    assertThat(lyrics.asked).isEmpty()
+  }
+
+  @Test
+  fun `a server that cannot be asked is a song without words, and the next song is asked for`() = runTest(dispatcher) {
+    val controls = FakePlaybackControls()
+    val lyrics = FakeLyrics(mapOf("song-2" to words)).apply { failWith = java.io.IOException("offline") }
+    val viewModel = warm(controls, words = lyrics)
+    backgroundScope.launch { viewModel.lyrics.collect {} }
+    controls.publish(playing)
+    advanceUntilIdle()
+    assertThat(viewModel.lyrics.value).isNull()
+
+    lyrics.failWith = null
+    controls.publish(playing.copy(mediaId = "song-2"))
+    advanceUntilIdle()
+    assertThat(viewModel.lyrics.value).isEqualTo(words)
+  }
+
+  @Test
+  fun `a line of the words is a place to go to`() = runTest(dispatcher) {
+    val controls = FakePlaybackControls()
+    val viewModel = warm(controls)
+    advanceUntilIdle()
+
+    viewModel.seekTo(12_000L)
+    advanceUntilIdle()
+
+    assertThat(controls.calls).contains("seekTo(12000)")
   }
 
   private fun PlayerViewModel.content(): PlayerUiState.Content =

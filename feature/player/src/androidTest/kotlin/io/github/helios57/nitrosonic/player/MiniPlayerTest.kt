@@ -159,7 +159,7 @@ class MiniPlayerTest {
   @Test
   fun theHiltBoundBarAppearsOnlyOncePlaybackStartsAndItsButtonReachesTheViewModel() {
     val controls = RecordingPlaybackControls()
-    val viewModel = PlayerViewModel(controls, InMemoryRatings(), RecordingSleepTimer())
+    val viewModel = PlayerViewModel(controls, InMemoryRatings(), RecordingSleepTimer(), NoLyrics)
     composeRule.setContent { MiniPlayer(onOpenPlayer = { actions += "open" }, viewModel = viewModel) }
 
     composeRule.onNodeWithContentDescription(MINI_PLAYER_LABEL).assertDoesNotExist()

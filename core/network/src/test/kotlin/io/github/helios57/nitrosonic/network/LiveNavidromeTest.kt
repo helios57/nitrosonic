@@ -4,6 +4,7 @@ import io.github.helios57.nitrosonic.model.AlbumListType
 import io.github.helios57.nitrosonic.model.LibraryRole
 import io.github.helios57.nitrosonic.model.StreamFormat
 import io.github.helios57.nitrosonic.model.ServerCapabilities
+import io.github.helios57.nitrosonic.model.LyricLine
 import io.github.helios57.nitrosonic.model.Song
 import io.github.helios57.nitrosonic.model.SubsonicCredentials
 import io.github.helios57.nitrosonic.network.model.SubsonicEnvelope
@@ -699,6 +700,23 @@ class LiveNavidromeTest {
   }
 
   // --- transcoded seek: the `transcodeOffset` extension (Task 12) ------------------------------
+
+  /** `ci/fixtures` has an `.lrc` beside Track 2 and none beside Track 3. */
+  @Test
+  fun `the words beside a file arrive with their times, and a file without any has none`() = runTest {
+    val client = client("testpass")
+
+    val lyrics = client.getLyrics(musicTrack(client, "Track 2").id)
+
+    assertThat(lyrics?.timed).isTrue()
+    assertThat(lyrics?.lines).containsExactly(
+      LyricLine(0, "The tone begins"),
+      LyricLine(1_000, "and holds its height"),
+      LyricLine(2_500, "Ein Ton, der bleibt"),
+      LyricLine(4_000, "and then it ends"),
+    )
+    assertThat(client.getLyrics(musicTrack(client, "Track 3").id)).isNull()
+  }
 
   /**
    * The gate's own precondition, asserted rather than assumed: the pinned container advertises

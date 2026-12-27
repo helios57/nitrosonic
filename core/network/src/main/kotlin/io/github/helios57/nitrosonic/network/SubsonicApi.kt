@@ -51,6 +51,9 @@ interface SubsonicApi {
   @GET("rest/getRandomSongs")
   suspend fun getRandomSongs(@QueryMap params: Map<String, String>): SubsonicEnvelope
 
+  @GET("rest/getLyricsBySongId")
+  suspend fun getLyricsBySongId(@QueryMap params: Map<String, String>): SubsonicEnvelope
+
   @GET("rest/getScanStatus")
   suspend fun getScanStatus(@QueryMap params: Map<String, String>): SubsonicEnvelope
 

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,9 +72,12 @@ fun MiniPlayer(
   modifier: Modifier = Modifier,
   viewModel: PlayerViewModel = hiltViewModel(),
 ) {
-  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  // As the player does it, and for the same reason.
+  val live = viewModel.uiState.collectAsStateWithLifecycle()
+  val still by remember { derivedStateOf { live.value.standingStill() } }
   MiniPlayer(
-    uiState = uiState,
+    uiState = still,
+    position = { live.value.shownPositionMs },
     onOpenPlayer = onOpenPlayer,
     onPlayPause = viewModel::playPause,
     onNext = viewModel::next,
@@ -90,6 +94,7 @@ internal fun MiniPlayer(
   onNext: () -> Unit,
   onSkipBack: () -> Unit,
   modifier: Modifier = Modifier,
+  position: () -> Long = { uiState.shownPositionMs },
 ) {
   val content = uiState as? PlayerUiState.Content
 
@@ -128,6 +133,7 @@ internal fun MiniPlayer(
     if (shown != null) {
       MiniPlayerBar(
         content = shown,
+        position = position,
         onOpenPlayer = onOpenPlayer,
         onPlayPause = onPlayPause,
         onNext = onNext,
@@ -158,6 +164,7 @@ private fun animationsEnabled(): Boolean {
 @Composable
 private fun MiniPlayerBar(
   content: PlayerUiState.Content,
+  position: () -> Long,
   onOpenPlayer: () -> Unit,
   onPlayPause: () -> Unit,
   onNext: () -> Unit,
@@ -308,11 +315,9 @@ private fun MiniPlayerBar(
       // was visibly wrong: a teal hairline sat under an amber book shelf, because the rule always
       // drew `primary`. The two players, the bookshelf and the book screens are all `tertiary`
       // for a book; this is the strip that follows the user between them.
+      val durationMs = content.playback.durationMs
       ProgressRule(
-        fraction = content.playback.durationMs
-          .takeIf { it > 0L }
-          ?.let { content.displayPositionMs.toFloat() / it }
-          ?: 0f,
+        fraction = { if (durationMs > 0L) position().toFloat() / durationMs else 0f },
         color = if (content.playback.isAudiobook) {
           MaterialTheme.colorScheme.tertiary
         } else {

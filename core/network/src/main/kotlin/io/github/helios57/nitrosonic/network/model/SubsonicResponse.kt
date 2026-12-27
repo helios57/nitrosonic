@@ -40,6 +40,7 @@ data class SubsonicResponseBody(
   val album: AlbumBody? = null,
   val searchResult3: SearchResult3Body? = null,
   val randomSongs: SongsBody? = null,
+  val lyricsList: LyricsListBody? = null,
   val scanStatus: ScanStatusBody? = null,
   val playlists: PlaylistsBody? = null,
   val playlist: PlaylistBody? = null,
@@ -259,4 +260,25 @@ data class PlaylistBody(
   /** OpenSubsonic's own spelling. Absent, from an older server, is not "yes". */
   val readonly: Boolean = false,
   val entry: List<ChildBody> = emptyList(),
+)
+
+/** The payload of `getLyricsBySongId`. A song without lyrics answers with `"lyricsList": {}`. */
+@Serializable
+data class LyricsListBody(
+  val structuredLyrics: List<StructuredLyricsBody> = emptyList(),
+)
+
+/** One version of the words. [offset] moves every line, a positive one towards the beginning. */
+@Serializable
+data class StructuredLyricsBody(
+  val synced: Boolean = false,
+  val offset: Long = 0L,
+  val line: List<LyricLineBody> = emptyList(),
+)
+
+/** [start] is in milliseconds, and absent where the lyrics are not synced. */
+@Serializable
+data class LyricLineBody(
+  val value: String = "",
+  val start: Long = 0L,
 )

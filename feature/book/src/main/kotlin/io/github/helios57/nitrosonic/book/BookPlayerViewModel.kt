@@ -235,7 +235,7 @@ class BookPlayerViewModel(private val controls: BookPlayerControls) : ViewModel(
     controls.sleepTimer,
     loaded,
     ::bookPlayerUiState,
-  ).stateIn(
+  ).distinctUntilChanged(::looksTheSame).stateIn(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
     initialValue = BookPlayerUiState.NothingPlaying,

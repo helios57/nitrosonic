@@ -493,3 +493,20 @@ fixed, and what the sweep can and cannot catch is measured rather than argued (C
 "A Compose tap-target assertion is wrong in both obvious directions"). **TalkBack ordering,
 semantic roles, state descriptions and contrast were not looked at.** Do not read the
 sweeps as an accessibility pass; they are one rule, falsified, on one axis.
+
+## The player round of 2026-12-27
+
+New: the words of a song, following it, with a tap to go to a line; a swipe over the cover or the bar
+for the next song; "previous" goes to the start of the song first.
+
+Fixed: a song whose stored length was lost never played again (see `CLAUDE.md` on the 416); the menu
+button of a song lay under the letters at the edge; on a phone on its side the last row of the
+player's buttons was below the screen.
+
+Measured on the emulator, both builds compiled, 0.4.1 against this: a list with the bar under it
+17.4 % of a core -> 11.7 %, and half the frames; the player 11.8 % -> 10.8 %; screen off unchanged
+at about 8 %; cold start unchanged at about 1.4 s.
+
+Open: why that length was lost. And `AudiobookResumeJourneyTest` was red twice while the host was at a
+load of 15 and more, with the emulator's frames at a second each; at half of that it was green ten
+times of ten, on this code and on 0.4.1.

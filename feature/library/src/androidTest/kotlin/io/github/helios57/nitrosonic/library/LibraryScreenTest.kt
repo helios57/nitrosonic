@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -58,9 +60,7 @@ import org.junit.runner.RunWith
  * All three measured **0.00 LINE** from 2026-09-06 until this file existed, which is what
  * `:feature:library`'s nested-class floor in the root `build.gradle.kts` records.
  *
- * The two queue tests use a **two**-album shelf on purpose: at twenty the A-Z rail draws itself
- * over the right-hand edge of every row, which is where `SongMenuButton` lives, and the tap under
- * test would land on the rail instead of on the button it names.
+ * The rail takes every touch on its strip, so a list that has one keeps its rows clear of it.
  */
 @RunWith(AndroidJUnit4::class)
 class LibraryScreenTest {
@@ -127,6 +127,21 @@ class LibraryScreenTest {
 
     composeRule.onNodeWithTag(FAST_SCROLL_BAR_TAG).performTouchInput { down(topCenter); up() }
     awaitAlbum(0)
+  }
+
+  /** The menu button of a shuffled song sat under the letters, and the tap jumped down the list. */
+  @Test
+  fun theMenuOfASongCanBeReachedBesideTheLetters() {
+    show(albums = shelfOf(SHELF_WITH_A_RAIL), shuffled = shuffleOf(3))
+
+    val letters = composeRule.onNodeWithTag(FAST_SCROLL_BAR_TAG).getUnclippedBoundsInRoot().left
+    val menu = composeRule.onAllNodesWithContentDescription(SONG_MENU_LABEL)[1]
+    assertThat(menu.getUnclippedBoundsInRoot().right).isLessThanOrEqualTo(letters)
+    // Its right edge, which is what lay under them.
+    menu.performTouchInput { click(centerRight.copy(x = centerRight.x - 2)) }
+    composeRule.onNodeWithText(PLAY_NEXT_LABEL).performClick()
+
+    assertThat(actions).containsExactly("playNext(1)")
   }
 
   /** A shelf too short for a rail does not get one, which is the other half of the same promise. */

@@ -10,6 +10,8 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -158,6 +160,33 @@ class ReplayCacheTest {
     assertThat(cache.keys).isEmpty()
   }
 
+  /**
+   * A phone that dies at the wrong moment keeps every byte of a song and not how many there are.
+   * The next play asks for what comes after the last one, and a server answers that with a 416 and
+   * a line of text, which is not the song's error page but its end.
+   *
+   * The transcode, because the player reads that one to the end to find it. An original with an
+   * `Info` header is only asked past its end when the search for its format runs away, as it does
+   * for one of the seeded tracks.
+   */
+  @Test
+  fun aSongWhoseLengthWasLostPlaysAndGetsItsLengthBack() {
+    answer = ::liveTranscode
+    play { awaitEnded() }
+    cache.applyContentMetadataMutations(KEY, ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH))
+    assertThat(cache.wholeSizeOf(KEY)).describedAs("the length is gone").isNull()
+    ranges.clear()
+    answer = { request ->
+      if (request.headers["Range"] == "bytes=${transcode.size}-") pastTheEnd() else liveTranscode(request)
+    }
+
+    play { awaitEnded() }
+
+    assertThat(ranges).containsExactly("bytes=${transcode.size}-")
+    assertThat(cache.wholeSizeOf(KEY)).isEqualTo(transcode.size.toLong())
+    assertThat(playWithoutNetwork()).isEqualTo(transcode)
+  }
+
   @Test
   fun anErrorPageIsNotKeptAsTheSong() {
     answer = ::errorPage
@@ -171,6 +200,13 @@ class ReplayCacheTest {
 
     assertThat(playWithoutNetwork()).isEqualTo(audio)
   }
+
+  private fun pastTheEnd() = MockResponse.Builder()
+    .code(416)
+    .setHeader("Content-Range", "bytes */${transcode.size}")
+    .setHeader("Content-Type", "text/plain; charset=utf-8")
+    .body("invalid range: failed to overlap")
+    .build()
 
   private fun original(request: RecordedRequest): MockResponse {
     val from = request.headers["Range"]?.removePrefix("bytes=")?.substringBefore('-')?.toInt()

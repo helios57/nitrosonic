@@ -261,6 +261,25 @@ object NitrosonicIcons {
     lineTo(20f, 17f)
   }
 
+  /** The words of a song: lines of a verse, and the note they are sung to. */
+  val Lyrics: ImageVector = stroked("NitrosonicLyrics") {
+    moveTo(4f, 6f)
+    lineTo(14f, 6f)
+    moveTo(4f, 11f)
+    lineTo(11f, 11f)
+    moveTo(4f, 16f)
+    lineTo(9f, 16f)
+    moveTo(18f, 16.5f)
+    lineTo(18f, 6f)
+    lineTo(21f, 8.5f)
+    moveTo(18f, 16.5f)
+    curveTo(18f, 18f, 16.9f, 19f, 15.5f, 19f)
+    curveTo(14.1f, 19f, 13f, 18f, 13f, 16.5f)
+    curveTo(13f, 15f, 14.1f, 14f, 15.5f, 14f)
+    curveTo(16.9f, 14f, 18f, 15f, 18f, 16.5f)
+    close()
+  }
+
   /** The queue itself: the same list without the plus, and a mark showing where it is playing. */
   val Queue: ImageVector = stroked("NitrosonicQueue") {
     moveTo(4f, 6.5f)

@@ -25,6 +25,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -38,6 +40,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +49,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
 import io.github.helios57.nitrosonic.model.SleepTimerRequest
 import io.github.helios57.nitrosonic.model.SleepTimerState
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 import io.github.helios57.nitrosonic.media.PlaybackFailure
 import io.github.helios57.nitrosonic.media.Repeat
@@ -85,6 +90,8 @@ class PlayerScreenTest {
   private fun Player(
     uiState: PlayerUiState,
     castDeviceName: String? = null,
+    lyrics: SongLyrics? = null,
+    position: () -> Long = { uiState.shownPositionMs },
     castButton: @Composable () -> Unit = {},
   ) {
     PlayerScreen(
@@ -104,6 +111,9 @@ class PlayerScreenTest {
       onOpenArtist = { libraryId, artistId -> actions += "openArtist($libraryId, $artistId)" },
       castDeviceName = castDeviceName,
       castButton = castButton,
+      lyrics = lyrics,
+      position = position,
+      onSeekTo = { actions += "seekTo($it)" },
     )
   }
 
@@ -227,11 +237,90 @@ class PlayerScreenTest {
   }
 
   @Test
-  fun theTransportButtonsFollowWhetherThereIsAnythingEitherSide() {
+  fun previousIsOfferedOnTheFirstSongTooBecauseItGoesBackToTheStart() {
     show(content(PLAYING.copy(hasPrevious = false, hasNext = true)))
 
-    composeRule.onNodeWithContentDescription(PREVIOUS_LABEL).assertIsNotEnabled()
+    composeRule.onNodeWithContentDescription(PREVIOUS_LABEL).assertIsEnabled()
     composeRule.onNodeWithContentDescription(NEXT_LABEL).assertIsEnabled()
+  }
+
+  @Test
+  fun theArtworkSwipedAsideIsTheNextSongAndTheOtherWayThePrevious() {
+    show(content(PLAYING.copy(hasPrevious = true, hasNext = true)))
+    val artwork = composeRule.onNodeWithContentDescription(ARTWORK_DESCRIPTION)
+
+    artwork.performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+    assertThat(actions).containsExactly("next")
+
+    artwork.performTouchInput { swipeRight() }
+    composeRule.waitForIdle()
+    assertThat(actions).containsExactly("next", "previous")
+  }
+
+  @Test
+  fun aSwipeTowardsTheEndOfTheQueueDoesNothing() {
+    show(content(PLAYING.copy(hasPrevious = true, hasNext = false)))
+
+    composeRule.onNodeWithContentDescription(ARTWORK_DESCRIPTION).performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+
+    assertThat(actions).isEmpty()
+  }
+
+  @Test
+  fun aSongWithoutWordsOffersNone() {
+    show(content(PLAYING))
+
+    composeRule.onNodeWithContentDescription(SHOW_LYRICS_LABEL).assertDoesNotExist()
+  }
+
+  @Test
+  fun theWordsTakeThePlaceOfTheArtworkAndFollowTheMusic() {
+    var positionMs by mutableStateOf(0L)
+    composeRule.setContent { Player(content(PLAYING), lyrics = TIMED, position = { positionMs }) }
+    composeRule.onNodeWithContentDescription(SHOW_LYRICS_LABEL).performClick()
+
+    composeRule.onNodeWithContentDescription(ARTWORK_DESCRIPTION).assertDoesNotExist()
+    composeRule.onNodeWithText("line 0").assertIsDisplayed().assertIsNotSelected()
+
+    // Far down the list, so it is only on the screen because the list went there.
+    positionMs = 40_500L
+    composeRule.waitUntil(WAIT_MILLIS) {
+      composeRule.onAllNodesWithText("line 39").fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithText("line 39").assertIsDisplayed().assertIsSelected()
+    composeRule.onNodeWithText("line 40").assertIsNotSelected()
+
+    composeRule.onNodeWithText("line 40").performClick()
+    assertThat(actions).containsExactly("seekTo(41000)")
+
+    composeRule.onNodeWithContentDescription(HIDE_LYRICS_LABEL).performClick()
+    composeRule.onNodeWithContentDescription(ARTWORK_DESCRIPTION).assertIsDisplayed()
+  }
+
+  @Test
+  fun plainWordsAreReadAndNotTapped() {
+    composeRule.setContent {
+      Player(content(PLAYING), lyrics = SongLyrics(TIMED.lines, timed = false), position = { 40_500L })
+    }
+    composeRule.onNodeWithContentDescription(SHOW_LYRICS_LABEL).performClick()
+
+    composeRule.onNodeWithText("line 0").assertIsDisplayed().assertHasNoClickAction()
+  }
+
+  /** The next song has none: the artwork is back. The one after has some: so are they. */
+  @Test
+  fun theWordsStayWantedFromSongToSong() {
+    var lyrics by mutableStateOf<SongLyrics?>(TIMED)
+    composeRule.setContent { Player(content(PLAYING), lyrics = lyrics, position = { 0L }) }
+    composeRule.onNodeWithContentDescription(SHOW_LYRICS_LABEL).performClick()
+
+    lyrics = null
+    composeRule.onNodeWithContentDescription(ARTWORK_DESCRIPTION).assertIsDisplayed()
+
+    lyrics = TIMED
+    composeRule.onNodeWithText("line 0").assertIsDisplayed()
   }
 
   /** The other way round, so neither button can be wired to the wrong flag or to a constant. */
@@ -392,7 +481,7 @@ class PlayerScreenTest {
   fun theHiltBoundScreenFollowsItsViewModelAndItsControlsReachItAgain() {
     val controls = RecordingPlaybackControls()
     val sleepTimer = RecordingSleepTimer()
-    val viewModel = PlayerViewModel(controls, InMemoryRatings(), sleepTimer)
+    val viewModel = PlayerViewModel(controls, InMemoryRatings(), sleepTimer, NoLyrics)
     composeRule.setContent {
       PlayerScreen(
         onBack = { actions += "back" },
@@ -410,6 +499,12 @@ class PlayerScreenTest {
       composeRule.onAllNodesWithText(TRACK_TITLE).fetchSemanticsNodes().isNotEmpty()
     }
     composeRule.onNodeWithText(TRACK_ARTIST).assertIsDisplayed()
+
+    // The clock moves although nothing else on the screen is drawn from the position.
+    controls.publish(PLAYING.copy(positionMs = 83_000L))
+    composeRule.waitUntil(WAIT_MILLIS) {
+      composeRule.onAllNodesWithText("1:23").fetchSemanticsNodes().isNotEmpty()
+    }
 
     // ...and back the other way, to the method that belongs to the control that was tapped.
     controls.playerIsPlaying = true
@@ -925,5 +1020,17 @@ class PlayerScreenTest {
     composeRule.onNodeWithContentDescription(PAUSE_LABEL).performScrollTo().performClick()
     composeRule.onNodeWithContentDescription(repeatLabel(Repeat.OFF)).performScrollTo().performClick()
     assertThat(actions).containsExactly("playPause", "repeat")
+  }
+
+  @Test
+  fun aPhoneOnItsSideShowsItsLastRowOfButtonsWithoutScrolling() {
+    // The Pixel this app is tested on, 914x411, less its bars.
+    showIn(content(PLAYING.copy(repeat = Repeat.OFF)), width = 890.dp, height = 366.dp)
+
+    val window = composeRule.onNodeWithTag("window").fetchSemanticsNode()
+    val repeat = composeRule.onNodeWithContentDescription(repeatLabel(Repeat.OFF)).fetchSemanticsNode()
+    // Position and size, not `boundsInRoot`: that one is cut to what is visible, and always fits.
+    assertThat(repeat.positionInRoot.y + repeat.size.height)
+      .isLessThanOrEqualTo(window.positionInRoot.y + window.size.height)
   }
 }

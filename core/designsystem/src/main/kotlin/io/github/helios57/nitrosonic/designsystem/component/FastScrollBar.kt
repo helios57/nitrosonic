@@ -155,4 +155,8 @@ fun FastScrollBar(
 const val FAST_SCROLL_BAR_TAG: String = "fastScrollBar"
 
 private const val NOTHING_SELECTED = -1
-private val FAST_SCROLL_BAR_WIDTH = NitrosonicSpacing.xxl
+/**
+ * What a list leaves free at its right edge while the bar is there. The bar takes every touch on
+ * its strip, so a button under it could be seen and not pressed.
+ */
+val FAST_SCROLL_BAR_WIDTH = NitrosonicSpacing.xxl

@@ -27,7 +27,7 @@ added.
 **No listening history leaves the device.** The Subsonic protocol offers `scrobble`, `nowPlaying`,
 `savePlayQueue` and `createBookmark`. Nitrosonic declares none of them. The endpoints it declares are
 the reads `ping`, `search3`, `getMusicFolders`, `getAlbumList2`, `getAlbum`, `getPlaylist`,
-`getPlaylists`, `getRandomSongs`, `getScanStatus` and `getOpenSubsonicExtensions`, plus stream and
+`getPlaylists`, `getLyricsBySongId`, `getRandomSongs`, `getScanStatus` and `getOpenSubsonicExtensions`, plus stream and
 cover-art URLs, and exactly four writes: `setRating`, `createPlaylist`, `updatePlaylist` and
 `deletePlaylist`.
 

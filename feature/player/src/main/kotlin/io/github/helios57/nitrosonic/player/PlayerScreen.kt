@@ -29,10 +29,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -41,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +60,7 @@ import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicTimecode
 import io.github.helios57.nitrosonic.media.Repeat
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 
 /**
@@ -95,9 +106,15 @@ fun PlayerScreen(
   castButton: @Composable () -> Unit = {},
   viewModel: PlayerViewModel = hiltViewModel(),
 ) {
-  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  // Read through `still` and `position` only: naming `live` here would draw it all for every tick.
+  val live = viewModel.uiState.collectAsStateWithLifecycle()
+  val still by remember { derivedStateOf { live.value.standingStill() } }
+  val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
   PlayerScreen(
-    uiState = uiState,
+    uiState = still,
+    position = { live.value.shownPositionMs },
+    lyrics = lyrics,
+    onSeekTo = viewModel::seekTo,
     onBack = onBack,
     onPlayPause = viewModel::playPause,
     onNext = viewModel::next,
@@ -118,6 +135,9 @@ fun PlayerScreen(
 }
 
 /**
+ * @param position where the song is, read where it is drawn and nowhere else. The default is for a
+ *   state built by hand; see [standingStill].
+ * @param lyrics the words, or `null` for a song without any, which offers no button for them.
  * @param castDeviceName the speaker playback is on, or `null` for the phone. A `String?` and a
  *   `@Composable` slot rather than a dependency on `:feature:castpicker`, and that is a module
  *   decision rather than a stylistic one: two feature modules that depend on each other is the
@@ -151,14 +171,24 @@ internal fun PlayerScreen(
   onOpenArtist: (libraryId: Int, artistId: String) -> Unit,
   castDeviceName: String? = null,
   castButton: @Composable () -> Unit = {},
+  position: () -> Long = { uiState.shownPositionMs },
+  lyrics: SongLyrics? = null,
+  onSeekTo: (Long) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  // Stays on from song to song, and gives way to the artwork for one without words.
+  var wantsLyrics by rememberSaveable { mutableStateOf(false) }
   Column(modifier = modifier.fillMaxSize()) {
     ScreenHeader(
       title = null,
       onBack = onBack,
       backIcon = NitrosonicIcons.ChevronDown,
       backLabel = CLOSE_PLAYER_LABEL,
+      actions = {
+        if (uiState is PlayerUiState.Content && lyrics != null) {
+          LyricsButton(shown = wantsLyrics, onClick = { wantsLyrics = !wantsLyrics })
+        }
+      },
     )
     when (uiState) {
       // The app's one way of saying "nothing here". Before this it was a `Text` this file sized and
@@ -178,13 +208,19 @@ internal fun PlayerScreen(
           .padding(bottom = NitrosonicSpacing.md),
       ) {
         val artwork = @Composable {
-          Artwork(
-            uri = uiState.playback.artworkUri,
-            cacheKey = uiState.playback.mediaId,
-            contentDescription = ARTWORK_DESCRIPTION,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.aspectRatio(1f),
-          )
+          if (wantsLyrics && lyrics != null) {
+            LyricsPanel(lyrics, position, onSeekTo, Modifier.fillMaxSize())
+          } else {
+            Artwork(
+              uri = uiState.playback.artworkUri,
+              cacheKey = uiState.playback.mediaId,
+              contentDescription = ARTWORK_DESCRIPTION,
+              shape = MaterialTheme.shapes.large,
+              modifier = Modifier
+                .aspectRatio(1f)
+                .swipeToSkip(uiState.playback.hasNext, onNext = onNext, onPrevious = onPrevious),
+            )
+          }
         }
         val onItsSide = maxWidth > maxHeight
         val details = @Composable { details: Modifier ->
@@ -204,27 +240,42 @@ internal fun PlayerScreen(
                 // headings navigation gesture instead of swiping through the transport row first.
                 modifier = Modifier.semantics { heading() },
               )
-              // Set against each other in their two tall targets: the artist at the bottom of the
-              // first, the album at the top of the second.
-              NameLine(
-                text = uiState.playback.artist,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                alignment = Alignment.BottomStart,
-                openLabel = OPEN_ARTIST_LABEL,
-                onOpen = uiState.playback.artistAddress?.let { (libraryId, artistId) ->
-                  { onOpenArtist(libraryId, artistId) }
-                },
-                modifier = Modifier.padding(bottom = NitrosonicSpacing.xs),
-              )
-              NameLine(
-                text = uiState.playback.albumTitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                alignment = Alignment.TopStart,
-                openLabel = OPEN_ALBUM_LABEL,
-                onOpen = uiState.playback.albumId?.let { albumId -> { onOpenAlbum(albumId) } },
-              )
+              val artist = @Composable { place: Alignment, modifier: Modifier ->
+                NameLine(
+                  text = uiState.playback.artist,
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  alignment = place,
+                  openLabel = OPEN_ARTIST_LABEL,
+                  onOpen = uiState.playback.artistAddress?.let { (libraryId, artistId) ->
+                    { onOpenArtist(libraryId, artistId) }
+                  },
+                  modifier = modifier,
+                )
+              }
+              val album = @Composable { place: Alignment ->
+                NameLine(
+                  text = uiState.playback.albumTitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  alignment = place,
+                  openLabel = OPEN_ALBUM_LABEL,
+                  onOpen = uiState.playback.albumId?.let { albumId -> { onOpenAlbum(albumId) } },
+                )
+              }
+              if (onItsSide) {
+                // Beside each other. Under each other they pushed the last row of buttons off a
+                // phone on its side, with nothing to show that there was one.
+                Row(horizontalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm)) {
+                  Box(Modifier.weight(1f, fill = false)) { artist(Alignment.CenterStart, Modifier) }
+                  Box(Modifier.weight(1f, fill = false)) { album(Alignment.CenterStart) }
+                }
+              } else {
+                // Set against each other in their two tall targets: the artist at the bottom of the
+                // first, the album at the top of the second.
+                artist(Alignment.BottomStart, Modifier.padding(bottom = NitrosonicSpacing.xs))
+                album(Alignment.TopStart)
+              }
             }
 
             // A player that shows nothing at all while the first chunk arrives reads as frozen, and a
@@ -257,23 +308,7 @@ internal fun PlayerScreen(
               Message(text = failure.message(), onRetry = onRetry, retryLabel = RETRY_LABEL)
             }
 
-            Slider(
-              value = uiState.displayPositionMs.toFloat(),
-              onValueChange = { onScrubTo(it.toLong()) },
-              onValueChangeFinished = onScrubFinished,
-              // A zero-width range makes Slider throw; a track whose duration is not yet known renders a
-              // full-width bar rather than crashing.
-              valueRange = 0f..uiState.playback.durationMs.coerceAtLeast(1L).toFloat(),
-              colors = SliderDefaults.colors(inactiveTrackColor = inactiveTrackColor()),
-              modifier = Modifier.fillMaxWidth().padding(top = NitrosonicSpacing.md),
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Timecode(uiState.displayPositionMs)
-              Timecode(uiState.playback.durationMs)
-            }
+            SeekBar(position, uiState.playback.durationMs, onScrubTo, onScrubFinished)
 
             // **A `Box`, not a `Row`.** The three transport controls centre in the full width, so
             // play/pause lands on the same vertical axis as the artwork and the slider thumb's travel;
@@ -289,15 +324,16 @@ internal fun PlayerScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                // Disabled, not hidden: a control that vanishes at the ends of a queue moves the two
-                // beside it under the user's thumb.
+                // Always on: on the first song, and in the middle of any, it is back to the start.
                 SecondaryTransport(
                   icon = NitrosonicIcons.SkipPrevious,
                   label = PREVIOUS_LABEL,
-                  enabled = uiState.playback.hasPrevious,
+                  enabled = true,
                   onClick = onPrevious,
                 )
                 PrimaryTransport(isPlaying = uiState.playback.isPlaying, onClick = onPlayPause)
+                // Disabled, not hidden: a control that vanishes at the end of a queue moves the two
+                // beside it under the user's thumb.
                 SecondaryTransport(
                   icon = NitrosonicIcons.SkipNext,
                   label = NEXT_LABEL,
@@ -618,6 +654,50 @@ private fun SecondaryTransport(
   }
 }
 
+/** The bar and its two times. On its own because [position] is read here, four times a second. */
+@Composable
+private fun SeekBar(
+  position: () -> Long,
+  durationMs: Long,
+  onScrubTo: (Long) -> Unit,
+  onScrubFinished: () -> Unit,
+) {
+  val positionMs = position()
+  Slider(
+    value = positionMs.toFloat(),
+    onValueChange = { onScrubTo(it.toLong()) },
+    onValueChangeFinished = onScrubFinished,
+    // A zero-width range makes Slider throw; a track whose duration is not yet known renders a
+    // full-width bar rather than crashing.
+    valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+    colors = SliderDefaults.colors(inactiveTrackColor = inactiveTrackColor()),
+    modifier = Modifier.fillMaxWidth().padding(top = NitrosonicSpacing.md),
+  )
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Timecode(positionMs)
+    Timecode(durationMs)
+  }
+}
+
+@Composable
+private fun LyricsButton(shown: Boolean, onClick: () -> Unit) {
+  IconButton(
+    onClick = onClick,
+    colors = IconButtonDefaults.iconButtonColors(
+      contentColor = if (shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+  ) {
+    Icon(
+      imageVector = NitrosonicIcons.Lyrics,
+      contentDescription = if (shown) HIDE_LYRICS_LABEL else SHOW_LYRICS_LABEL,
+      modifier = Modifier.size(NitrosonicSpacing.xl),
+    )
+  }
+}
+
 /** Buffering, and where the sound is going: one line, one voice, one place on the screen. */
 @Composable
 private fun StatusLine(text: String) {
@@ -713,24 +793,28 @@ internal const val SECONDARY_GLYPH_DP = 30
  */
 @Composable
 internal fun ProgressRule(
-  fraction: Float,
+  fraction: () -> Float,
   modifier: Modifier = Modifier,
   color: Color = MaterialTheme.colorScheme.primary,
 ) {
+  // In steps no eye can tell apart, so that an hour's chapter does not draw four times a second
+  // what moves once in three. Read while drawing: a tick is then a repaint and nothing is laid out.
+  val latest by rememberUpdatedState(fraction)
+  val steps by remember { derivedStateOf { (latest().coerceIn(0f, 1f) * PROGRESS_STEPS).toInt() } }
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(PROGRESS_RULE_DP.dp)
       .clip(CircleShape)
-      .background(MaterialTheme.colorScheme.outlineVariant),
-  ) {
-    Box(
-      modifier = Modifier
-        .fillMaxWidth(fraction.coerceIn(0f, 1f))
-        .fillMaxHeight()
-        .background(color),
-    )
-  }
+      .background(MaterialTheme.colorScheme.outlineVariant)
+      .drawBehind {
+        val played = size.width * steps / PROGRESS_STEPS
+        val left = if (layoutDirection == LayoutDirection.Rtl) size.width - played else 0f
+        drawRect(color, topLeft = Offset(left, 0f), size = Size(played, size.height))
+      },
+  )
 }
+
+private const val PROGRESS_STEPS = 1_000
 
 private const val PROGRESS_RULE_DP = 3

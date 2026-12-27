@@ -5255,6 +5255,7 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
         "io.github.helios57.nitrosonic.player.PlayerViewModel.1",
         // `map`'s collector adapter, floored just below at its own ceiling. See there.
         "io.github.helios57.nitrosonic.player.PlayerViewModel.special..inlined.map.1",
+        "io.github.helios57.nitrosonic.player.PlayerViewModel.special..inlined.map.2",
       ),
     ),
     // `PlayerViewModel$special$$inlined$map$1` -- the collector adapter Kotlin generates for the
@@ -5277,7 +5278,11 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
       minimum = BigDecimal("0.60"),
       // Dots, not `$`: JaCoCo presents the class as `PlayerViewModel.special..inlined.map.1` and a
       // literal `$` in a pattern never matches. This table's own doc, gotcha 3.
-      includes = listOf("io.github.helios57.nitrosonic.player.PlayerViewModel.special..inlined.map.1"),
+      // `map.2` is the same adapter for the `.map` in front of the lyrics: 2/3 as well, 2026-12-27.
+      includes = listOf(
+        "io.github.helios57.nitrosonic.player.PlayerViewModel.special..inlined.map.1",
+        "io.github.helios57.nitrosonic.player.PlayerViewModel.special..inlined.map.2",
+      ),
     ),
     // `PlayerViewModel$1`, the anonymous `PlaybackControls` adapter the `@Inject` constructor
     // builds: **22/22 LINE = 1.0000**, measured 2026-12-22. It is excluded from the rule above and

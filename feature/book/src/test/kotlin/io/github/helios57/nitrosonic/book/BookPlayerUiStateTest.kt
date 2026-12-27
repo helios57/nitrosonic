@@ -57,6 +57,17 @@ class BookPlayerUiStateTest {
     content(playback(mediaId, positionMs, speed = speed))
 
   @Test
+  fun `within a second nothing on the screen changes, and with the second it does`() {
+    assertThat(looksTheSame(state("p2", 1_000), state("p2", 1_750))).isTrue()
+    assertThat(looksTheSame(state("p2", 1_750), state("p2", 2_000))).isFalse()
+    // Two files at the same second, and the same place at another speed: other pictures.
+    assertThat(looksTheSame(state("p1", 1_000), state("p2", 1_000))).isFalse()
+    assertThat(looksTheSame(state("p2", 1_000), state("p2", 1_000, speed = 2f))).isFalse()
+    assertThat(looksTheSame(state("p2", 1_000), BookPlayerUiState.NothingPlaying)).isFalse()
+    assertThat(looksTheSame(BookPlayerUiState.NothingPlaying, BookPlayerUiState.NothingPlaying)).isTrue()
+  }
+
+  @Test
   fun `nothing playing is its own state`() {
     assertThat(
       bookPlayerUiState(PlaybackState.NOTHING_PLAYING, SleepTimerState.Off, loaded(book = null)),

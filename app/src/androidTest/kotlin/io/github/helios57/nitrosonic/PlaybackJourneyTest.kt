@@ -291,6 +291,35 @@ class PlaybackJourneyTest {
   }
 
   /**
+   * The words come from the real server, which reads them out of the `.lrc` beside the file, and a
+   * tap on a line moves the real player. Track 2 has some and Track 3 has none.
+   */
+  @Test
+  fun theWordsOfASongAreShownAndALineIsAPlaceToGoTo() {
+    openTheMusicAlbum()
+    playTrackNamed(MUSIC_TRACKS[1])
+    awaitElapsedAtLeast(1)
+    // Frozen, so that only the tap can move it.
+    composeRule.onNodeWithContentDescription(PAUSE_LABEL).performClick()
+    awaitControl(PLAY_LABEL)
+    awaitControl(SHOW_LYRICS_LABEL)
+    composeRule.onNodeWithContentDescription(SHOW_LYRICS_LABEL).performClick()
+
+    awaitLabel("The tone begins")
+    composeRule.onNodeWithText("and then it ends").performClick()
+    composeRule.waitUntil("the player to be at the last line", TIMEOUT_MILLIS) {
+      secondsOf(timeReadouts().first) == 4
+    }
+
+    composeRule.onNodeWithContentDescription(NEXT_LABEL).performClick()
+    awaitLabel(MUSIC_TRACKS[2])
+    composeRule.waitUntil("the button to go with the words", TIMEOUT_MILLIS) {
+      composeRule.onAllNodesWithContentDescription(HIDE_LYRICS_LABEL).fetchSemanticsNodes().isEmpty()
+    }
+    composeRule.onNodeWithText("The tone begins").assertDoesNotExist()
+  }
+
+  /**
    * **A thumb down is "not this one", now and not when it ends**, against the real server.
    *
    * Paused before the tap, for the reason [theOnScreenControlsDriveTheRealSession] gives: a queue
@@ -1011,6 +1040,8 @@ class PlaybackJourneyTest {
     const val PAUSE_LABEL = "Pause"
     const val NEXT_LABEL = "Next"
     const val PREVIOUS_LABEL = "Previous"
+    const val SHOW_LYRICS_LABEL = "Show lyrics"
+    const val HIDE_LYRICS_LABEL = "Show cover art"
     const val THUMB_DOWN_LABEL = "Thumb down"
     const val THUMB_DOWN_ON_LABEL = "Thumb down, on"
     const val REPEAT_OFF_LABEL = "Repeat, off"

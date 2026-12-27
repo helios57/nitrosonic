@@ -251,6 +251,9 @@ private class TranscodeKeepingSink(private val delegate: DataSink) : DataSink by
 class AudioOnlyDataSource(private val delegate: HttpDataSource) : HttpDataSource by delegate {
   override fun open(dataSpec: DataSpec): Long {
     val length = delegate.open(dataSpec)
+    // Opened, and yet a 416: OkHttpDataSource's way of saying that the last byte was read already.
+    // It comes with a line of text about the range, which is nobody's song and is not read.
+    if (delegate.responseCode == RANGE_NOT_SATISFIABLE) return length
     val type = delegate.responseHeaders.entries
       .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
       ?.value?.firstOrNull().orEmpty().lowercase()
@@ -267,6 +270,8 @@ class AudioOnlyDataSource(private val delegate: HttpDataSource) : HttpDataSource
   }
 
   companion object {
+    private const val RANGE_NOT_SATISFIABLE = 416
+
     fun isNotAudio(contentType: String): Boolean =
       contentType.startsWith("application/json") || contentType.startsWith("text/") ||
         contentType.startsWith("application/xml")

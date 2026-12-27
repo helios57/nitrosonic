@@ -13,7 +13,9 @@ import io.github.helios57.nitrosonic.model.ScanStatus
 import io.github.helios57.nitrosonic.model.SearchResults
 import io.github.helios57.nitrosonic.model.ServerCapabilities
 import io.github.helios57.nitrosonic.model.ServerInfo
+import io.github.helios57.nitrosonic.model.LyricLine
 import io.github.helios57.nitrosonic.model.Song
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 import io.github.helios57.nitrosonic.model.StreamFormat
 import io.github.helios57.nitrosonic.model.SubsonicCredentials
@@ -229,6 +231,18 @@ class SubsonicClient(
       )
     }
     return body.randomSongs?.song.orEmpty().map { it.toSong(musicFolderId) }
+  }
+
+  /** A version that follows the music before one that does not: a song can have both. */
+  override suspend fun getLyrics(songId: String): SongLyrics? {
+    val body = call { api.getLyricsBySongId(authParams() + mapOf("id" to songId)) }
+    val versions = body.lyricsList?.structuredLyrics.orEmpty().mapNotNull { version ->
+      SongLyrics.of(
+        lines = version.line.map { LyricLine((it.start - version.offset).coerceAtLeast(0L), it.value.trim()) },
+        saysTimed = version.synced,
+      )
+    }
+    return versions.firstOrNull { it.timed } ?: versions.firstOrNull()
   }
 
   /**

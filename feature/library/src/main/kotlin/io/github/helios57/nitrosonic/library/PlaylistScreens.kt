@@ -31,6 +31,7 @@ import io.github.helios57.nitrosonic.designsystem.component.Message
 import io.github.helios57.nitrosonic.designsystem.component.ScreenHeader
 import io.github.helios57.nitrosonic.designsystem.component.SongMenuItem
 import io.github.helios57.nitrosonic.designsystem.component.fastScrollBuckets
+import io.github.helios57.nitrosonic.designsystem.component.offersFastScroll
 import io.github.helios57.nitrosonic.designsystem.component.listIndexOf
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
@@ -94,11 +95,12 @@ internal fun PlaylistsScreen(
       val listing = remember(state.playlists, folder) { PlaylistFolders.listing(state.playlists, folder) }
       // Folders and then playlists, as they are drawn, so that the rail jumps to the right row.
       val labels = remember(listing) { listing.folders.map { it.name } + listing.playlists.map { it.name } }
+      val buckets = remember(labels) { fastScrollBuckets(labels) }
       Box(modifier = modifier.fillMaxWidth()) {
         LazyColumn(
           state = listState,
           modifier = Modifier.fillMaxWidth(),
-          contentPadding = SECTION_PADDING,
+          contentPadding = sectionPadding(besideLetters = offersFastScroll(labels.size, buckets)),
           verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
         ) {
           // One item for all of it. The list holds on to its first visible key, so a notice that
@@ -143,7 +145,7 @@ internal fun PlaylistsScreen(
         // them by name gets an index; one whose server sorts by changed-date is not offered a
         // control that would jump somewhere arbitrary.
         FastScrollBar(
-          buckets = remember(labels) { fastScrollBuckets(labels) },
+          buckets = buckets,
           itemCount = labels.size,
           onBucketSelected = { bucket ->
             scope.launch {

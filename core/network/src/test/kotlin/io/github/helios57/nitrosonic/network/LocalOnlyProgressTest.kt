@@ -95,6 +95,7 @@ class LocalOnlyProgressTest {
       "search3",
       "songPage",
       "getRandomSongs",
+      "getLyrics",
       "coverArtUrl",
       "streamUrl",
       "capabilities",
@@ -134,6 +135,7 @@ class LocalOnlyProgressTest {
       "search3",
       "songPage",
       "getRandomSongs",
+      "getLyrics",
       "coverArtUrl",
       "streamUrl",
       "capabilities",
@@ -159,6 +161,8 @@ class LocalOnlyProgressTest {
     val reads = listOf(
       "rest/getAlbum",
       "rest/getAlbumList2",
+      // A song's words, asked for by its id when the player shows it, as its cover is.
+      "rest/getLyricsBySongId",
       "rest/getMusicFolders",
       "rest/getOpenSubsonicExtensions",
       // `getPlaylist`/`getPlaylists` open and list a server-side playlist. They were here before

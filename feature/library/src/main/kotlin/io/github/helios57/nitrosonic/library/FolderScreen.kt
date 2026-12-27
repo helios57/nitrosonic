@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.helios57.nitrosonic.designsystem.component.FastScrollBar
 import io.github.helios57.nitrosonic.designsystem.component.Message
 import io.github.helios57.nitrosonic.designsystem.component.fastScrollBuckets
+import io.github.helios57.nitrosonic.designsystem.component.offersFastScroll
 import io.github.helios57.nitrosonic.designsystem.component.listIndexOf
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
@@ -118,6 +119,7 @@ internal fun FolderScreen(
   // moment a filename starts with a track number. `offersFastScroll` is what decides, per folder,
   // per composition, rather than this screen guessing on behalf of a library it cannot see.
   val labels = uiState.folders.map { it.name } + uiState.tracks.map { it.title }
+  val buckets = remember(labels) { fastScrollBuckets(labels) }
   val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
 
@@ -125,7 +127,7 @@ internal fun FolderScreen(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxWidth(),
-      contentPadding = SECTION_PADDING,
+      contentPadding = sectionPadding(besideLetters = offersFastScroll(labels.size, buckets)),
       verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
     ) {
       // **At the root only.** Below it the screen is showing one library's subtree, and a chip row
@@ -189,7 +191,7 @@ internal fun FolderScreen(
     }
 
     FastScrollBar(
-      buckets = remember(labels) { fastScrollBuckets(labels) },
+      buckets = buckets,
       itemCount = labels.size,
       onBucketSelected = { bucket ->
         scope.launch {

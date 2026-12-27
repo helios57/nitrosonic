@@ -47,10 +47,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.helios57.nitrosonic.database.AlbumSort
 import io.github.helios57.nitrosonic.database.fraction
+import io.github.helios57.nitrosonic.designsystem.component.FAST_SCROLL_BAR_WIDTH
 import io.github.helios57.nitrosonic.designsystem.component.FastScrollBar
 import io.github.helios57.nitrosonic.designsystem.component.Message
 import io.github.helios57.nitrosonic.designsystem.component.SongMenuItem
 import io.github.helios57.nitrosonic.designsystem.component.fastScrollBuckets
+import io.github.helios57.nitrosonic.designsystem.component.offersFastScroll
 import io.github.helios57.nitrosonic.designsystem.component.listIndexOf
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
@@ -169,6 +171,7 @@ internal fun LibraryScreen(
   // is ordered by how well it matches, nor an empty screen.
   val content = uiState as? LibraryUiState.Content
   val shelf = content?.takeIf { it.emptyReason == null && it.found == null }?.shelfNames().orEmpty()
+  val buckets = remember(shelf) { fastScrollBuckets(shelf) }
   // Folded up again by the next letter: "all 40 songs" was about the search before it.
   var allSongs by rememberSaveable(content?.query) { mutableStateOf(false) }
   var allArtists by rememberSaveable(content?.query) { mutableStateOf(false) }
@@ -182,7 +185,7 @@ internal fun LibraryScreen(
     LazyColumn(
       state = listState,
       verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
-      contentPadding = SECTION_PADDING,
+      contentPadding = sectionPadding(besideLetters = offersFastScroll(shelf.size, buckets)),
     ) {
       when (uiState) {
         LibraryUiState.Loading -> item { Message(text = LIBRARY_LOADING_LABEL, loading = true) }
@@ -257,7 +260,7 @@ internal fun LibraryScreen(
     }
 
     FastScrollBar(
-      buckets = remember(shelf) { fastScrollBuckets(shelf) },
+      buckets = buckets,
       itemCount = shelf.size,
       onBucketSelected = { bucket ->
         scope.launch {
@@ -469,6 +472,17 @@ private fun ArtistRow(artist: Artist, onClick: () -> Unit) {
 internal val SECTION_PADDING = PaddingValues(
   start = NitrosonicSpacing.gutter,
   end = NitrosonicSpacing.gutter,
+  top = NitrosonicSpacing.sm,
+  bottom = NitrosonicSpacing.lg,
+)
+
+/** [SECTION_PADDING] with room for the letters down the side, for a list that has them. */
+internal fun sectionPadding(besideLetters: Boolean): PaddingValues =
+  if (besideLetters) SECTION_PADDING_BESIDE_LETTERS else SECTION_PADDING
+
+private val SECTION_PADDING_BESIDE_LETTERS = PaddingValues(
+  start = NitrosonicSpacing.gutter,
+  end = FAST_SCROLL_BAR_WIDTH,
   top = NitrosonicSpacing.sm,
   bottom = NitrosonicSpacing.lg,
 )

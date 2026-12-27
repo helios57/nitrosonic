@@ -11,9 +11,11 @@ import io.github.helios57.nitrosonic.media.isPlayingOrLoading
 import io.github.helios57.nitrosonic.model.SkipLengths
 import io.github.helios57.nitrosonic.model.SleepTimerRequest
 import io.github.helios57.nitrosonic.model.SleepTimerState
+import io.github.helios57.nitrosonic.model.SongLyrics
 import io.github.helios57.nitrosonic.model.SongRating
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +73,7 @@ interface PlaybackControls {
 
   suspend fun next()
 
+  /** The song from its start, or the one before it while it has hardly begun: what every other remote does. */
   suspend fun previous()
 
   suspend fun seekTo(positionMs: Long)
@@ -117,6 +121,7 @@ class PlayerViewModel(
   private val controls: PlaybackControls,
   private val ratings: Ratings,
   private val sleepTimer: SleepTimer,
+  private val words: Lyrics,
 ) : ViewModel() {
 
   @Inject
@@ -124,10 +129,12 @@ class PlayerViewModel(
     connection: PlaybackConnection,
     ratings: Ratings.Impl,
     sleepTimer: SleepTimer.Impl,
+    words: Lyrics.Impl,
     settings: ListeningSettings,
   ) : this(
     ratings = ratings,
     sleepTimer = sleepTimer,
+    words = words,
     controls =
     object : PlaybackControls {
       override val state: StateFlow<PlaybackState> = connection.state
@@ -148,7 +155,7 @@ class PlayerViewModel(
 
       override suspend fun next() = connection.controller().seekToNextMediaItem()
 
-      override suspend fun previous() = connection.controller().seekToPreviousMediaItem()
+      override suspend fun previous() = connection.controller().seekToPrevious()
 
       override suspend fun seekTo(positionMs: Long) = connection.controller().seekTo(positionMs)
 
@@ -245,6 +252,35 @@ class PlayerViewModel(
         initialValue = PlayerUiState.NothingPlaying,
       )
 
+  /**
+   * The words of the song playing, or `null` while there are none to show. Asked for only while
+   * somebody collects it, which the player does and the bar under the library does not. A server
+   * that cannot be asked leaves the button away: nobody was promised lyrics.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val lyrics: StateFlow<SongLyrics?> =
+    controls.state
+      .map { playback -> playback.mediaId.takeUnless { playback.isAudiobook } }
+      .distinctUntilChanged()
+      .transformLatest { songId ->
+        // Never the last song's words under this one.
+        emit(null)
+        if (songId != null) emit(wordsOf(songId))
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null,
+      )
+
+  private suspend fun wordsOf(songId: String): SongLyrics? = try {
+    words.of(songId)
+  } catch (cancelled: CancellationException) {
+    throw cancelled
+  } catch (_: Exception) {
+    null
+  }
+
   init {
     // Connecting is what starts the state flowing at all; without it the screen renders
     // NothingPlaying forever while audio is audibly playing.
@@ -279,6 +315,11 @@ class PlayerViewModel(
 
   fun previous() {
     viewModelScope.launch { controls.previous() }
+  }
+
+  /** To a line of the lyrics. */
+  fun seekTo(positionMs: Long) {
+    viewModelScope.launch { controls.seekTo(positionMs) }
   }
 
   /** The skip back of a book, by the listener's own length. */

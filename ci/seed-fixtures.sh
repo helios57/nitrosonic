@@ -14,6 +14,15 @@ for i in 1 2 3; do
     "$OUT/Music/Test Artist/Test Album/0$i - Track $i.mp3"
 done
 
+# The words of one of them, which Navidrome reads from beside the file. The other tracks have none.
+cat > "$OUT/Music/Test Artist/Test Album/02 - Track 2.lrc" << 'EOF'
+[ti:Track 2]
+[00:00.00]The tone begins
+[00:01.00]and holds its height
+[00:02.50]Ein Ton, der bleibt
+[00:04.00]and then it ends
+EOF
+
 # The brief's own recipe hands this step a pre-built /tmp/book.m4b. That file
 # doesn't build itself, so its generation is folded in here rather than left
 # as an undocumented external prerequisite — this is the one deviation from
