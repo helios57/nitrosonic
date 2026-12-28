@@ -4733,6 +4733,9 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
   // `warnUngatedClasses` on every run -- which is the honest signal. What *is* gated is the one
   // decision in that file a listener notices immediately when it is wrong, and it is a top-level
   // function precisely so that it can be: `startIndexFor`, in `BookPlaybackLauncherKt`.
+  ":core:companion" to listOf(
+    CoverageFloor(counter = "BRANCH", element = "CLASS", minimum = BigDecimal("1.00"), includes = listOf("io.github.helios57.nitrosonic.companion.MergeKt")),
+  ),
   ":feature:book" to listOf(
     // Re-measured on 2026-12-22, when the shelf learnt to sort and filter. Each class is at 1.0000 (a
     // `"CLASS"`-element rule evaluates `minimum` per matched class, never as a blend):

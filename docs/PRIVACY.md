@@ -1,6 +1,6 @@
 # Nitrosonic — Privacy Policy
 
-**Last updated: 24 December 2026**
+**Last updated: 28 December 2026**
 
 Nitrosonic is a free, open-source music and audiobook player for Android. It plays from a
 [Navidrome](https://www.navidrome.org/) or Subsonic-compatible server **that you run and that you
@@ -20,9 +20,10 @@ Nitrosonic talks to are ones whose addresses you typed in yourself.
 | Your server address and password | Encrypted with a key held in the Android Keystore | Only as authentication to *your* server |
 | A mirror of your library's metadata (album, artist and track names) | App-private database | No |
 | A copy of your playlists (their names and which tracks are in them) | App-private database; removed when you sign out | No |
-| **Audiobook positions, per book** | App-private database | **No — never, by design** |
-| **Your audiobook bookmarks and the notes you type on them** | App-private database | **No — never, by design** |
-| Playback settings (speed, silence skipping, volume levelling, skip button lengths, bookshelf order) | App-private storage | No |
+| **Audiobook positions, per book** | App-private database | Only to *your* server, and only if it runs the companion service described below |
+| **Your audiobook bookmarks and the notes you type on them** | App-private database | As your audiobook positions |
+| Speed and silence skipping of each book | App-private database | As your audiobook positions |
+| Playback settings (default speed, silence skipping, volume levelling, skip button lengths, bookshelf order) | App-private storage | No |
 | Cached audio | App-private cache | No |
 | Your play queue and the place in it, so that it is there after a restart | App-private storage; removed when you sign out | No |
 | Covers shown on the lock screen, in the notification and in the car | App-private cache; removed when you sign out | No |
@@ -47,13 +48,21 @@ copied into a cloud backup.
 ## What Nitrosonic sends, and to whom
 
 **To your media server, and only when you have configured one:** requests to list your libraries and
-albums, to search, and to stream audio and cover art. These carry your credentials because your
-server requires them.
+albums, to search, to stream audio and cover art, and to ask whether it runs the companion service
+described below. These carry your credentials because your server requires them.
 
-**Nitrosonic never reports what you played and never uploads a playback position.** The Subsonic
+**Nitrosonic never reports what you played to the Subsonic server.** The Subsonic
 `scrobble`, `nowPlaying`, `savePlayQueue` and `createBookmark` endpoints exist for exactly that, and
-Nitrosonic does not call any of them. Where you are in each book, and every bookmark you set in one, is
-written to your phone and nowhere else.
+Nitrosonic does not call any of them.
+
+**To the companion service, only if your own server runs one:** a small service that whoever runs your
+server can put at the same address, so that a book goes on where you stopped on another device. If
+Nitrosonic finds it, it sends your place in each book, your bookmarks with their notes, and each book's
+speed and silence skipping, each with the time it was set, and the name of your phone (as set in Android, or its model) with a random
+number for this installation, so that you can tell your devices apart. It signs in with the account you
+already use, without sending the password itself. Nothing about music is sent. Under Settings, "Books on
+all your devices", you can switch this off and delete everything the service holds about you. If your
+server has no such service, all of this stays on your phone.
 
 **Two things do go to your server, and only because you asked for them by tapping: your thumbs and
 your playlists.** When you thumb a track up or down, Nitrosonic saves that as a star rating on your

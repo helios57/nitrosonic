@@ -91,10 +91,6 @@ class QueueRepository @Inject constructor(
     }
 
   /**
-   * Per song, not per queue: a library can hold both an Opus file and a FLAC, and deciding once for
-   * the whole queue would send one of them the wrong way.
-   */
-  /**
    * The queue as it should come back. A book opens at the file it was last heard in, which another device may have
    * moved while this queue lay in its file; where in that file is decided by the player, as always for a book.
    */
@@ -110,6 +106,10 @@ class QueueRepository @Inject constructor(
     else saved.copy(currentIndex = index, positionMs = file.positionMs)
   }
 
+  /**
+   * Per song, not per queue: a library can hold both an Opus file and a FLAC, and deciding once for
+   * the whole queue would send one of them the wrong way.
+   */
   private fun formatOf(song: Song): StreamFormat =
     StreamFormat.forSuffix(song.suffix, StreamFormat.DEFAULT_TRANSCODE_BITRATE_KBPS)
 

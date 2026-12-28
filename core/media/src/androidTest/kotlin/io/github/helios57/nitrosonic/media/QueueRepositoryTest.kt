@@ -266,6 +266,43 @@ class QueueRepositoryTest {
     assertThat(snapshot.itemFor("part")?.positionMs).isEqualTo(123_000L)
   }
 
+  /** The queue lay in its file while the listener went on with the book on another device. */
+  @Test
+  fun aSavedBookComesBackAtTheFileItWasLastHeardIn() = runTest {
+    seedBook("one", "two", "three")
+    db.mediaProgressDao().upsert(MediaProgressEntity("one", 20_000L, false, 1L, 1f, false, 0f))
+    val saved = savedQueue("one", "two", "three")
+    assertThat(repository(RecordingSource()).atTheBooksPlace(saved)).isEqualTo(saved)
+
+    db.mediaProgressDao().upsert(MediaProgressEntity("three", 70_000L, false, 2L, 1f, false, 0f))
+    val moved = repository(RecordingSource()).atTheBooksPlace(saved)
+    assertThat(moved.currentIndex to moved.positionMs).isEqualTo(2 to 70_000L)
+  }
+
+  @Test
+  fun aSavedQueueOfMusicComesBackAsItWasLeft() = runTest {
+    seedBook("one")
+    db.mediaProgressDao().upsert(MediaProgressEntity("one", 20_000L, false, 9L, 1f, false, 0f))
+    val saved = savedQueue("tune", "one")
+    assertThat(repository(RecordingSource()).atTheBooksPlace(saved)).isEqualTo(saved)
+  }
+
+  private fun savedQueue(vararg ids: String) =
+    SavedQueue(ids.map { song(it, "mp3", null) }, 0, 5_000L, Player.REPEAT_MODE_OFF, shuffle = false)
+
+  private suspend fun seedBook(vararg ids: String) = db.browseDao().replaceLibraryContents(
+    libraryId = 2,
+    artists = emptyList(),
+    albums = emptyList(),
+    songs = ids.mapIndexed { index, id ->
+      SongEntity(
+        id = id, libraryId = 2, albumId = "book", artistId = null, title = id,
+        albumName = "Book", artistName = "Author", trackNumber = index + 1, discNumber = 1,
+        durationSeconds = 600, suffix = "mp3", coverArtId = null, sortTitle = id,
+      )
+    },
+  )
+
   @Test
   fun anMp3SourceIsStreamedRaw() = runTest {
     val source = RecordingSource()

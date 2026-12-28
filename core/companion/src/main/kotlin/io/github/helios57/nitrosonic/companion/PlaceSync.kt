@@ -335,7 +335,11 @@ class PlaceSync internal constructor(
     val wentOnThere = theirs != null && newest.at > before.agreedAt
     val jumps = loaded?.hasBarelyBegun == true && wentOnThere
     val target = if (jumps) theirs else now
-    if (loaded != null && target != null && (jumps || !loaded.isPlaying)) places.follow(target.mediaId, target.positionMs)
+    if (loaded != null && target != null && (jumps || !loaded.isPlaying)) {
+      val followed = places.follow(target.mediaId, target.positionMs)
+      // Pressing play made the file this phone just left the newest one, and the other devices would go back to it.
+      if (jumps && followed && target.mediaId != loaded.mediaId) places.changing(emptyList()) { heardNow(target.mediaId) }
+    }
 
     val from = before.place
     if (target == null) dao.withdraw(book)
@@ -346,6 +350,11 @@ class PlaceSync internal constructor(
     val otherMs = before.files.timeOf(other ?: return)
     if (abs(otherMs - before.files.timeOf(target)) < WORTH_OFFERING_MS) return
     dao.offer(PlaceOfferEntity(book, newest.device, other.mediaId, other.positionMs, otherMs, taken, clock.millis()))
+  }
+
+  private suspend fun heardNow(mediaId: String) {
+    val row = database.mediaProgressDao().find(mediaId) ?: return
+    database.mediaProgressDao().upsert(row.copy(lastPlayedAtEpochMs = maxOf(row.lastPlayedAtEpochMs, clock.millis())))
   }
 
   private fun List<Song>.timeOf(place: Place): Long =

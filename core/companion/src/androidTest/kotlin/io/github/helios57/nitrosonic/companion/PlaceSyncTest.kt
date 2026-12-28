@@ -1,10 +1,15 @@
 package io.github.helios57.nitrosonic.companion
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,8 +31,10 @@ import io.github.helios57.nitrosonic.model.SubsonicCredentials
 import java.io.File
 import java.time.Clock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -202,25 +209,80 @@ class PlaceSyncTest {
 
   @Test
   fun aPlayerThatStandsStillComesAlong(): Unit = runBlocking {
+    val (a, _) = goneOnElsewhere()
+    a.withPlayer(plays = false) { player ->
+      a.exchange()
+      assertThat(stands(player)).isEqualTo("part-4" to 70_000L)
+    }
+  }
+
+  /** Play was pressed before the news arrived. That wrote the old place down as the newest one, and it must not win. */
+  @Test
+  fun aPlayerThatHasBarelyBegunJumpsToWhereTheBookWentOn(): Unit = runBlocking {
+    val (a, b) = goneOnElsewhere()
+    a.withPlayer(plays = true) { player ->
+      a.listenedTo("part-1", 11_000, start + 60 * MINUTE)
+      a.exchange()
+      val (file, position) = stands(player)
+      assertThat(file).isEqualTo("part-4")
+      assertThat(position).isBetween(70_000L, 90_000L)
+      assertThat(a.offer()?.taken).isTrue
+      assertThat(a.offer()?.mediaId).isEqualTo("part-1")
+    }
+    b.exchange()
+    assertThat(b.place()?.first).isEqualTo("part-4")
+  }
+
+  @Test
+  fun aPlayerSomebodyListensToIsLeftAloneAndTheOtherPlaceIsOffered(): Unit = runBlocking {
+    val (a, _) = goneOnElsewhere()
+    a.withPlayer(plays = true) { player ->
+      val now = SystemClock.elapsedRealtime()
+      a.places.elapsedMs = { now + 10 * MINUTE }
+      a.listenedTo("part-1", 300_000, start + 60 * MINUTE)
+      a.exchange()
+      assertThat(stands(player).first).isEqualTo("part-1")
+      val offer = a.offer()!!
+      assertThat(offer.taken).isFalse
+      assertThat(offer.mediaId to offer.positionMs).isEqualTo("part-4" to 70_000L)
+    }
+    assertThat(a.place()).isEqualTo("part-1" to 300_000L)
+  }
+
+  /** Both know part 1, then B went on to part 4 and A has not heard of it. */
+  private suspend fun goneOnElsewhere(): Pair<Phone, Phone> {
     val a = phone("A")
     val b = phone("B")
     a.listenedTo("part-1", 10_000, start)
     a.exchange()
+    b.exchange()
     b.listenedTo("part-4", 70_000, start + MINUTE)
     b.exchange()
+    return a to b
+  }
+
+  private suspend fun stands(player: Player) =
+    withContext(Dispatchers.Main) { player.currentMediaItem?.mediaId to player.currentPosition }
+
+  @OptIn(UnstableApi::class) // SilenceMediaSource
+  private suspend fun Phone.withPlayer(plays: Boolean, block: suspend (Player) -> Unit) {
     val player = withContext(Dispatchers.Main) {
       ExoPlayer.Builder(context).build().apply {
-        setMediaItems((1..5).map { bookFile("part-$it") }, 0, 10_000)
-        a.places.attach(this)
+        val files = (1..5).map { part ->
+          SilenceMediaSource.Factory().setDurationUs(600_000_000).createMediaSource().apply { updateMediaItem(bookFile("part-$part")) }
+        }
+        setMediaSources(files, 0, 10_000)
+        prepare()
+        playWhenReady = plays
+        places.attach(this)
       }
     }
     try {
-      a.exchange()
-      val stands = withContext(Dispatchers.Main) { player.currentMediaItem?.mediaId to player.currentPosition }
-      assertThat(stands).isEqualTo("part-4" to 70_000L)
+      if (plays) withTimeout(10_000) { places.playing.first { it != null } }
+      block(player)
     } finally {
       withContext(Dispatchers.Main) {
-        a.places.attach(null)
+        places.attach(null)
         player.release()
       }
     }

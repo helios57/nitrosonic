@@ -107,7 +107,7 @@ WHAT YOU LISTEN TO STAYS YOURS
 - The only computer Nitrosonic talks to is the server whose address you typed in
 - It never reports back what you played. The Subsonic protocol has endpoints for that; Nitrosonic
   does not call them
-- Where you are in each book is written to your phone and uploaded nowhere
+- Where you are in each book stays on your phone, or goes to your own server and nowhere else
 - Your server password is sealed with an Android Keystore key and kept out of device backups
 - Free software, MIT licence, whole source public
 
@@ -277,7 +277,7 @@ symbol. It is deliberately a weak check of a strong discipline: it cannot tell y
 | "Play … on Nitrosonic" works with the app closed | `core/media/src/main/kotlin/io/github/helios57/nitrosonic/media/NitroPlaybackService.kt` | `playFromSearch` |
 | No analytics, advertising or crash reporting dependency | `gradle/libs.versions.toml` | `[libraries]` |
 | Listening history is never sent to the server | `core/media/src/main/kotlin/io/github/helios57/nitrosonic/media/ProgressWriter.kt` | `class ProgressWriter` |
-| Book positions are written to the phone only | `core/database/src/main/kotlin/io/github/helios57/nitrosonic/database/dao/MediaProgressDao.kt` | `MediaProgressDao` |
+| Book positions stay on the phone, or go to a service at the address of the user's own server | `core/companion/src/main/kotlin/io/github/helios57/nitrosonic/companion/CompanionClient.kt` | `class CompanionClient` |
 | The password is sealed with an Android Keystore key | `core/database/src/main/kotlin/io/github/helios57/nitrosonic/database/KeystoreCipher.kt` | `AndroidKeyStore` |
 | Excluded from device backups | `app/src/main/AndroidManifest.xml` | `android:allowBackup="false"` |
 | MIT licence | `LICENSE` | `MIT` |

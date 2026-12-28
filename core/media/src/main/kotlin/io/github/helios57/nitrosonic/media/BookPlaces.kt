@@ -1,6 +1,7 @@
 package io.github.helios57.nitrosonic.media
 
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import javax.inject.Inject
@@ -33,6 +34,9 @@ class BookPlaces @Inject constructor(
   private var player: Player? = null
   private var playingSince = 0L
 
+  /** For tests, which cannot listen for a minute. */
+  @VisibleForTesting var elapsedMs: () -> Long = SystemClock::elapsedRealtime
+
   private val _playing = MutableStateFlow<String?>(null)
 
   /** The file of a book that plays right now. */
@@ -53,14 +57,14 @@ class BookPlaces @Inject constructor(
 
   private fun look() {
     val book = player?.currentMediaItem?.takeIf(MediaItems::isBookFile)?.mediaId?.takeIf { player?.isPlaying == true }
-    if (book != null && _playing.value == null) playingSince = SystemClock.elapsedRealtime()
+    if (book != null && _playing.value == null) playingSince = elapsedMs()
     _playing.value = book
   }
 
   suspend fun loaded(): LoadedFile? = withContext(Dispatchers.Main.immediate) {
     val item = player?.currentMediaItem?.takeIf(MediaItems::isBookFile) ?: return@withContext null
     val isPlaying = player?.isPlaying == true
-    LoadedFile(item.mediaId, isPlaying, if (isPlaying) SystemClock.elapsedRealtime() - playingSince else 0)
+    LoadedFile(item.mediaId, isPlaying, if (isPlaying) elapsedMs() - playingSince else 0)
   }
 
   /**

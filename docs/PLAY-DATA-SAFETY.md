@@ -11,7 +11,7 @@ defect class this project is built against.
 |---|---|
 | Does your app collect or share any of the required user data types? | **No** |
 | Is all user data encrypted in transit? | **Yes** — with one declared exception, below |
-| Do you provide a way for users to request data deletion? | **Yes** — uninstalling removes everything; there is no server-side copy to delete |
+| Do you provide a way for users to request data deletion? | **Yes** — uninstalling removes everything on the phone; what a companion service on the user's own server holds is deleted in the settings |
 
 Nitrosonic has no backend. Data the user enters stays on the device or goes to a server the user
 operates. Under Play's definitions this is **not** collection or sharing, because it is neither
@@ -40,9 +40,12 @@ sharing: the destination is a server the user operates, not the developer and no
 developer chose. `LocalOnlyProgressTest` pins the read list and the write list separately, so a
 fifth write cannot be added without editing a file that says so.
 
-**Audiobook positions are local-only.** This is a product requirement, not an implementation
-detail: positions are written to an app-private table and `ProgressWriter` records in its own
-documentation that the upload endpoints are deliberately not called.
+**Audiobook positions go to the user's own server or nowhere.** They are written to an app-private
+table. Only if a companion service answers at the address of the server the user signed in to does
+`:core:companion` send them there, with bookmarks, each book's speed, the phone's name and a random
+installation number. `CompanionClient` builds its address from the server's and follows no redirect. The
+destination is a server the user operates, not the developer and not a third party the developer chose,
+so this is not collection or sharing. `PlacesSection` switches it off and deletes it.
 
 **Credentials are encrypted at rest.** Server and integration passwords are sealed with a key held
 in the AndroidKeystore, one key per service, and the credential types carry a redacting `toString()`

@@ -17,9 +17,14 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
-internal data class LoginRequest(val user: String, val token: String, val salt: String, val installId: String, val deviceName: String)
+internal data class LoginRequest(val user: String, val token: String, val salt: String, val installId: String, val deviceName: String) {
+  override fun toString() = "LoginRequest(user=$user, deviceName=$deviceName)"
+}
 
-@Serializable internal data class LoginResponse(val key: String, val expiresAt: Long)
+@Serializable
+internal data class LoginResponse(val key: String, val expiresAt: Long) {
+  override fun toString() = "LoginResponse(expiresAt=$expiresAt)"
+}
 
 @Serializable
 internal data class Change(
