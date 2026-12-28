@@ -449,10 +449,11 @@ at the time and that review stayed as it was.
 Published 05:28, *Für interne Tester verfügbar*, reported by the session that uploads. 400 was still in production review
 and that review stayed as it was.
 
-### 403, handed over for the internal track, 2026-12-28
+### 403 went to the internal track, 2026-12-28
 
 `403 (0.4.3)` is the bundle from the workflow artifact `nitrosonic-v0.4.3`, for internal testing only.
-The upload is not confirmed yet.
+Published 13:42, reported by the session that uploads. 400 was still in production review and that review stayed as it was.
+Before a production release with the companion part, confirm the data safety form against `PLAY-DATA-SAFETY.md`.
 
 ### The two channels really are one certificate — measured 2026-09-08
 
