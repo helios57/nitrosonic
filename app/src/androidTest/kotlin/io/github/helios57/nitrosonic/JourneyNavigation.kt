@@ -55,7 +55,11 @@ import kotlinx.coroutines.runBlocking
  * `"<library>: Music"` and `"<library>: Audiobooks"`. The word on such a button is not a text of its
  * own, so `onAllNodesWithText("Music")` matches one node on that screen: the library's *name*.
  */
-internal fun ComposeTestRule.reachLibraryScreen() {
+internal fun ComposeTestRule.reachLibraryScreen(
+  serverUrl: String = SERVER_URL,
+  username: String = USERNAME,
+  password: String = PASSWORD,
+) {
   // Named, not bare. A missing `adb reverse tcp:4533 tcp:4533` is a *silent* connect timeout --
   // spike S1's finding -- so this is the wait that expires when the container is unreachable, and
   // an unnamed `ComposeTimeoutException` here is the least useful message this suite can produce.
@@ -65,9 +69,9 @@ internal fun ComposeTestRule.reachLibraryScreen() {
         .any { onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
   }
   if (onAllNodesWithText(SERVER_URL_LABEL).fetchSemanticsNodes().isNotEmpty()) {
-    onNodeWithText(SERVER_URL_LABEL).performTextInput(SERVER_URL)
-    onNodeWithText(USERNAME_LABEL).performTextInput(USERNAME)
-    onNodeWithText(PASSWORD_LABEL).performTextInput(PASSWORD)
+    onNodeWithText(SERVER_URL_LABEL).performTextInput(serverUrl)
+    onNodeWithText(USERNAME_LABEL).performTextInput(username)
+    onNodeWithText(PASSWORD_LABEL).performTextInput(password)
     onNodeWithText(CONNECT_LABEL).performClick()
 
     waitUntil("the server to answer the connect attempt", JOURNEY_TIMEOUT_MILLIS) {
