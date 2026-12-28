@@ -98,10 +98,11 @@ class QueueRepository @Inject constructor(
     audiobookSnapshot.refresh()
     val book = saved.songs.getOrNull(saved.currentIndex)?.let { audiobookSnapshot.itemFor(it.id) } ?: return saved
     if (book.isFinished) return saved
+    // Never empty: the current file is one of them.
     val files = saved.songs.mapIndexedNotNull { index, song ->
       audiobookSnapshot.itemFor(song.id)?.takeIf { it.bookId == book.bookId }?.let { index to it }
     }
-    val (index, file) = files.maxWithOrNull(compareBy({ it.second.lastPlayedAtEpochMs }, { it.first })) ?: return saved
+    val (index, file) = files.maxWith(compareBy({ it.second.lastPlayedAtEpochMs }, { it.first }))
     return if (index == saved.currentIndex || file.lastPlayedAtEpochMs == 0L) saved
     else saved.copy(currentIndex = index, positionMs = file.positionMs)
   }

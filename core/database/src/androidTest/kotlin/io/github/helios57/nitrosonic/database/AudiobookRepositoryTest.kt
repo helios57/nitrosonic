@@ -496,6 +496,44 @@ class AudiobookRepositoryTest {
   }
 
   @Test
+  fun aPlaceFromAnotherDeviceMovesTheListenerAndNothingElse(): Unit = runBlocking {
+    db.mediaProgressDao().upsert(
+      MediaProgressEntity("multi-2", 2_500L, isFinished = true, lastPlayedAtEpochMs = 20L, speed = 1.5f, skipSilence = true, gainDb = -4.5f),
+    )
+
+    repository.moveTo("multi-2", 4_000L)
+
+    assertThat(db.mediaProgressDao().find("multi-2")).isEqualTo(
+      MediaProgressEntity("multi-2", 4_000L, isFinished = false, lastPlayedAtEpochMs = FIXED_NOW_MS, speed = 1.5f, skipSilence = true, gainDb = -4.5f),
+    )
+  }
+
+  @Test
+  fun aPlaceInAFileNeverOpenedHereBecomesTheResumePoint(): Unit = runBlocking {
+    record("multi-1", 1_000L, at = 10L)
+
+    repository.moveTo("multi-3", 3_000L)
+
+    assertThat(repository.resumePoint("multi"))
+      .extracting({ it?.mediaId }, { it?.positionMs })
+      .containsExactly("multi-3", 3_000L)
+    val row = db.mediaProgressDao().find("multi-3")!!
+    assertThat(row.speed).isEqualTo(1.0f)
+    assertThat(row.skipSilence).isFalse
+    assertThat(row.gainDb).isEqualTo(0.0f)
+  }
+
+  /** A row stamped by a clock that ran ahead must not become older than the file it competes with. */
+  @Test
+  fun movingToAPlaceNeverMakesARowOlder(): Unit = runBlocking {
+    record("multi-2", 2_500L, at = FIXED_NOW_MS + 60_000L)
+
+    repository.moveTo("multi-2", 4_000L)
+
+    assertThat(db.mediaProgressDao().find("multi-2")!!.lastPlayedAtEpochMs).isEqualTo(FIXED_NOW_MS + 60_000L)
+  }
+
+  @Test
   fun markingABookFinishedShowsUpOnTheShelfAndCanBeUndone(): Unit = runBlocking {
     // Plan 3 Task 8 deferred "un-finish on replay" to the plan with a UI to express it. This is
     // that plan, and `restart` is that expression.

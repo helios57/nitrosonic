@@ -287,16 +287,50 @@ class QueueRepositoryTest {
     assertThat(repository(RecordingSource()).atTheBooksPlace(saved)).isEqualTo(saved)
   }
 
+  @Test
+  fun aSavedBookNobodyHasListenedToStaysWhereItWas() = runTest {
+    seedBook("one", "two", "three")
+    val saved = savedQueue("one", "two", "three")
+    assertThat(repository(RecordingSource()).atTheBooksPlace(saved)).isEqualTo(saved)
+  }
+
+  @Test
+  fun aSavedBookThatWasFinishedElsewhereStaysWhereItWas() = runTest {
+    seedBook("one", "two")
+    db.mediaProgressDao().upsert(MediaProgressEntity("two", 600_000L, true, 2L, 1f, false, 0f))
+    val saved = savedQueue("one", "two")
+    val repository = repository(RecordingSource())
+    assertThat(repository.atTheBooksPlace(saved)).isEqualTo(saved)
+    assertThat(snapshot.itemFor("one")?.isFinished).describedAs("the book counts as finished").isTrue
+  }
+
+  /** Newer places in the queue that are not this book's: a tune, and a file of another book. */
+  @Test
+  fun onlyTheFilesOfTheSameBookMoveASavedQueue() = runTest {
+    seedBook("one", "two", others = listOf("other"))
+    db.mediaProgressDao().upsert(MediaProgressEntity("two", 30_000L, false, 5L, 1f, false, 0f))
+    db.mediaProgressDao().upsert(MediaProgressEntity("other", 90_000L, false, 9L, 1f, false, 0f))
+    val moved = repository(RecordingSource()).atTheBooksPlace(savedQueue("one", "tune", "two", "other"))
+    assertThat(moved.currentIndex to moved.positionMs).isEqualTo(2 to 30_000L)
+  }
+
+  @Test
+  fun aSavedPlaceOutsideItsQueueIsLeftAlone() = runTest {
+    seedBook("one")
+    val saved = savedQueue("one").copy(currentIndex = 4)
+    assertThat(repository(RecordingSource()).atTheBooksPlace(saved)).isEqualTo(saved)
+  }
+
   private fun savedQueue(vararg ids: String) =
     SavedQueue(ids.map { song(it, "mp3", null) }, 0, 5_000L, Player.REPEAT_MODE_OFF, shuffle = false)
 
-  private suspend fun seedBook(vararg ids: String) = db.browseDao().replaceLibraryContents(
+  private suspend fun seedBook(vararg ids: String, others: List<String> = emptyList()) = db.browseDao().replaceLibraryContents(
     libraryId = 2,
     artists = emptyList(),
     albums = emptyList(),
-    songs = ids.mapIndexed { index, id ->
+    songs = (ids.toList() + others).mapIndexed { index, id ->
       SongEntity(
-        id = id, libraryId = 2, albumId = "book", artistId = null, title = id,
+        id = id, libraryId = 2, albumId = if (id in others) "otherBook" else "book", artistId = null, title = id,
         albumName = "Book", artistName = "Author", trackNumber = index + 1, discNumber = 1,
         durationSeconds = 600, suffix = "mp3", coverArtId = null, sortTitle = id,
       )
