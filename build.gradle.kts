@@ -4734,7 +4734,26 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
   // decision in that file a listener notices immediately when it is wrong, and it is a top-level
   // function precisely so that it can be: `startIndexFor`, in `BookPlaybackLauncherKt`.
   ":core:companion" to listOf(
-    CoverageFloor(counter = "BRANCH", element = "CLASS", minimum = BigDecimal("1.00"), includes = listOf("io.github.helios57.nitrosonic.companion.MergeKt")),
+    // Who wins when two devices changed the same entry: 80/96 on the JVM tier, 2026-12-28. The rest are null checks the
+    // compiler adds to `local?.key?.kind`. With `MergeTest` withheld it reads 0.00.
+    CoverageFloor(
+      counter = "BRANCH",
+      element = "CLASS",
+      minimum = BigDecimal("0.80"),
+      includes = listOf("io.github.helios57.nitrosonic.companion.MergeKt"),
+    ),
+    // `PlaceSync` 191/194, `CompanionClient` 31/31 and `Accounts` 32/37 from `PlaceSyncTest`, 2026-12-28. Not falsified.
+    CoverageFloor(
+      counter = "LINE",
+      element = "CLASS",
+      minimum = BigDecimal("0.85"),
+      includes = listOf(
+        "io.github.helios57.nitrosonic.companion.PlaceSync",
+        "io.github.helios57.nitrosonic.companion.CompanionClient",
+        "io.github.helios57.nitrosonic.companion.Accounts",
+      ),
+      requiresInstrumentedData = true,
+    ),
   ),
   ":feature:book" to listOf(
     // Re-measured on 2026-12-22, when the shelf learnt to sort and filter. Each class is at 1.0000 (a

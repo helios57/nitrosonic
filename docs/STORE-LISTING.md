@@ -107,7 +107,7 @@ WHAT YOU LISTEN TO STAYS YOURS
 - The only computer Nitrosonic talks to is the server whose address you typed in
 - It never reports back what you played. The Subsonic protocol has endpoints for that; Nitrosonic
   does not call them
-- Where you are in each book stays on your phone, or goes to your own server and nowhere else
+- Where you are in each book goes to your own server or nowhere
 - Your server password is sealed with an Android Keystore key and kept out of device backups
 - Free software, MIT licence, whole source public
 
