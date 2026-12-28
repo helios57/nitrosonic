@@ -29,4 +29,7 @@ interface BookSettingsDao {
   /** Backs the in-memory snapshot the resume policy and the speed controller read (Tasks 6, 7). */
   @Query("SELECT * FROM book_settings")
   fun observeAll(): Flow<List<BookSettingsEntity>>
+
+  @Query("SELECT * FROM book_settings")
+  suspend fun findAll(): List<BookSettingsEntity>
 }

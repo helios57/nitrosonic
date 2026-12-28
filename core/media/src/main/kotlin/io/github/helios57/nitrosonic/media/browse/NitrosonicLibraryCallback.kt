@@ -308,7 +308,7 @@ class NitrosonicLibraryCallback @Inject constructor(
     return queueOrRefusal(NOTHING_TO_RESUME) {
       // The queue the listener left first: that is what "carry on" means after the system took
       // the service away. The most recent unfinished book only when there is no saved queue.
-      val saved = runCatching { queueStore.load() }.getOrNull()
+      val saved = runCatching { queueStore.load()?.let { queueRepository.atTheBooksPlace(it) } }.getOrNull()
       val items = saved?.let { runCatching { queueRepository.mediaItems(it) }.getOrNull() }
       if (saved != null && items != null) {
         audiobookSnapshot.refresh()

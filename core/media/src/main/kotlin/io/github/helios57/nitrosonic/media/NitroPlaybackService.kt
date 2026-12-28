@@ -86,6 +86,7 @@ class NitroPlaybackService : MediaLibraryService() {
   @Inject lateinit var mediaProgressDao: MediaProgressDao
 
   @Inject lateinit var progressGate: ProgressGate
+  @Inject lateinit var bookPlaces: BookPlaces
 
   @Inject lateinit var listeningSettings: ListeningSettings
 
@@ -341,6 +342,7 @@ class NitroPlaybackService : MediaLibraryService() {
         session?.let { if (it.player !== active) it.player = active }
         keeper.attach(active)
         counter.attach(active)
+        bookPlaces.attach(active)
         sleepTimer.attach(active, serviceScope)
       }
     }
@@ -435,7 +437,7 @@ class NitroPlaybackService : MediaLibraryService() {
   private fun restoreQueue(player: Player, keeper: QueueKeeper) {
     serviceScope.launch {
       try {
-        val saved = queueStore.load() ?: return@launch
+        val saved = queueRepository.atTheBooksPlace(queueStore.load() ?: return@launch)
         if (player.mediaItemCount > 0 && !player.holds(saved)) return@launch
         val items = queueRepository.mediaItems(saved)
         // A headset's Play that started this service puts the same queue back through
@@ -509,6 +511,7 @@ class NitroPlaybackService : MediaLibraryService() {
     // of the process, and a `start()` from the book screen after the service died would ramp and
     // pause it.
     sleepTimer.detach()
+    bookPlaces.attach(null)
     // The sensor is a `@Singleton` too, and an accelerometer left registered by a service that is
     // going away is a wake-up per sample for the life of the process. The collector above is about
     // to be cancelled with `serviceScope`, so nothing else would ever turn it off.

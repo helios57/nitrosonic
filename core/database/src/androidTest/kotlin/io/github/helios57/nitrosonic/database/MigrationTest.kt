@@ -741,4 +741,25 @@ class MigrationTest {
       assertThat(c.getLong(0)).isEqualTo(3_600_000L)
     }
   }
+
+  @Test
+  fun theMoveToFifteenAddsTheCompanionsTablesAndLosesNothing() {
+    seedVersionTen(TEST_DB)
+
+    val db = helper.runMigrationsAndValidate(
+      TEST_DB, 15, true, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
+    )
+
+    for (table in listOf("place_sync", "parked_places", "place_offers", "companion_state")) {
+      db.query("SELECT COUNT(*) FROM $table").use { c ->
+        c.moveToFirst()
+        assertThat(c.getInt(0)).describedAs(table).isZero
+      }
+    }
+    db.query("SELECT positionMs FROM media_progress WHERE mediaId = 'chapter-14'").use { c ->
+      assertThat(c.count).isEqualTo(1)
+      c.moveToFirst()
+      assertThat(c.getLong(0)).isEqualTo(3_600_000L)
+    }
+  }
 }

@@ -94,6 +94,22 @@ class QueueRepository @Inject constructor(
    * Per song, not per queue: a library can hold both an Opus file and a FLAC, and deciding once for
    * the whole queue would send one of them the wrong way.
    */
+  /**
+   * The queue as it should come back. A book opens at the file it was last heard in, which another device may have
+   * moved while this queue lay in its file; where in that file is decided by the player, as always for a book.
+   */
+  suspend fun atTheBooksPlace(saved: SavedQueue): SavedQueue {
+    audiobookSnapshot.refresh()
+    val book = saved.songs.getOrNull(saved.currentIndex)?.let { audiobookSnapshot.itemFor(it.id) } ?: return saved
+    if (book.isFinished) return saved
+    val files = saved.songs.mapIndexedNotNull { index, song ->
+      audiobookSnapshot.itemFor(song.id)?.takeIf { it.bookId == book.bookId }?.let { index to it }
+    }
+    val (index, file) = files.maxWithOrNull(compareBy({ it.second.lastPlayedAtEpochMs }, { it.first })) ?: return saved
+    return if (index == saved.currentIndex || file.lastPlayedAtEpochMs == 0L) saved
+    else saved.copy(currentIndex = index, positionMs = file.positionMs)
+  }
+
   private fun formatOf(song: Song): StreamFormat =
     StreamFormat.forSuffix(song.suffix, StreamFormat.DEFAULT_TRANSCODE_BITRATE_KBPS)
 

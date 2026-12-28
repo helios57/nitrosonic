@@ -110,6 +110,7 @@ fun BookScreen(
     onSkipSilence = viewModel::setSkipSilence,
     onRetryChapters = viewModel::retryChapters,
     coverArtUrl = viewModel::coverArtUrl,
+    placeOffer = { PlaceOffer(bookId, onFollowed = onOpenPlayer) },
     modifier = modifier,
   )
 }
@@ -131,6 +132,7 @@ internal fun BookContent(
   onRetryChapters: () -> Unit,
   coverArtUrl: suspend (String, Int) -> String,
   modifier: Modifier = Modifier,
+  placeOffer: @Composable () -> Unit = {},
 ) {
   BookVoice {
     var confirmingStartOver by rememberSaveable { mutableStateOf(false) }
@@ -195,6 +197,7 @@ internal fun BookContent(
           onSkipSilence = onSkipSilence,
           onRetryChapters = onRetryChapters,
           coverArtUrl = coverArtUrl,
+          placeOffer = placeOffer,
         )
       }
     }
@@ -246,6 +249,7 @@ private fun BookDetails(
   onSkipSilence: (Boolean) -> Unit,
   onRetryChapters: () -> Unit,
   coverArtUrl: suspend (String, Int) -> String,
+  placeOffer: @Composable () -> Unit,
 ) {
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -312,6 +316,8 @@ private fun BookDetails(
         }
       }
     }
+
+    item { placeOffer() }
 
     item {
       Button(

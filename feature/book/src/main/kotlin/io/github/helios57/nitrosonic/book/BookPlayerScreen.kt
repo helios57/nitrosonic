@@ -144,6 +144,7 @@ fun BookPlayerScreen(
     coverArtUrl = viewModel::coverArtUrl,
     castDeviceName = castDeviceName,
     castButton = castButton,
+    placeOffer = { PlaceOffer(bookId = null) },
     modifier = modifier,
   )
 }
@@ -184,6 +185,7 @@ internal fun BookPlayerContent(
   modifier: Modifier = Modifier,
   castDeviceName: String? = null,
   castButton: @Composable () -> Unit = {},
+  placeOffer: @Composable () -> Unit = {},
 ) {
   BookVoice {
     Column(modifier = modifier.fillMaxSize()) {
@@ -238,6 +240,7 @@ internal fun BookPlayerContent(
                   Message(text = failure.message())
                 }
               }
+              item(key = "place") { placeOffer() }
               if (!headerIsPinned) item(key = "header") { header(Modifier) }
               item(key = "tools") {
                 BookTools(

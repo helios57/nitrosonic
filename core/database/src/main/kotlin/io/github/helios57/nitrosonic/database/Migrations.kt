@@ -243,3 +243,25 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
     db.execSQL("DELETE FROM `sync_watermark`")
   }
 }
+
+/** What is needed to exchange places in books with the companion service, and to keep them apart per account. */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `place_sync` (`kind` TEXT NOT NULL, `id` TEXT NOT NULL, `rev` INTEGER NOT NULL, " +
+        "`atEpochMs` INTEGER NOT NULL, `state` TEXT NOT NULL, `device` TEXT NOT NULL, PRIMARY KEY(`kind`, `id`))",
+    )
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `parked_places` (`account` TEXT NOT NULL, `payload` TEXT NOT NULL, " +
+        "PRIMARY KEY(`account`))",
+    )
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `place_offers` (`bookId` TEXT NOT NULL, `device` TEXT NOT NULL, " +
+        "`mediaId` TEXT NOT NULL, `positionMs` INTEGER NOT NULL, `bookPositionMs` INTEGER NOT NULL, `taken` INTEGER NOT NULL, " +
+        "`atEpochMs` INTEGER NOT NULL, PRIMARY KEY(`bookId`))",
+    )
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `companion_state` (`name` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`name`))",
+    )
+  }
+}

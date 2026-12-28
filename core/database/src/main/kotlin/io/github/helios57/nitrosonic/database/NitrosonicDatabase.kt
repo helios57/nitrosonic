@@ -7,6 +7,7 @@ import io.github.helios57.nitrosonic.database.dao.BookSettingsDao
 import io.github.helios57.nitrosonic.database.dao.BookmarkDao
 import io.github.helios57.nitrosonic.database.dao.BrowseDao
 import io.github.helios57.nitrosonic.database.dao.ChapterDao
+import io.github.helios57.nitrosonic.database.dao.CompanionDao
 import io.github.helios57.nitrosonic.database.dao.LibraryDao
 import io.github.helios57.nitrosonic.database.dao.MediaProgressDao
 import io.github.helios57.nitrosonic.database.dao.OfflineDao
@@ -19,11 +20,15 @@ import io.github.helios57.nitrosonic.database.entity.BookSettingsEntity
 import io.github.helios57.nitrosonic.database.entity.BookmarkEntity
 import io.github.helios57.nitrosonic.database.entity.ChapterEntity
 import io.github.helios57.nitrosonic.database.entity.ChapterScanEntity
+import io.github.helios57.nitrosonic.database.entity.CompanionStateEntity
 import io.github.helios57.nitrosonic.database.entity.LibraryEntity
 import io.github.helios57.nitrosonic.database.entity.MediaProgressEntity
 import io.github.helios57.nitrosonic.database.entity.OfflinePlaylistEntity
 import io.github.helios57.nitrosonic.database.entity.OfflinePlaylistSongEntity
 import io.github.helios57.nitrosonic.database.entity.OfflineSongEntity
+import io.github.helios57.nitrosonic.database.entity.ParkedPlacesEntity
+import io.github.helios57.nitrosonic.database.entity.PlaceOfferEntity
+import io.github.helios57.nitrosonic.database.entity.PlaceSyncEntity
 import io.github.helios57.nitrosonic.database.entity.PlaylistEntity
 import io.github.helios57.nitrosonic.database.entity.PlaylistSongEntity
 import io.github.helios57.nitrosonic.database.entity.SongEntity
@@ -69,6 +74,7 @@ import io.github.helios57.nitrosonic.database.entity.SyncWatermarkEntity
  * playlists.
  *
  * Version 12 adds `song_plays`; see [MIGRATION_11_12]. Version 13 adds `bookmarks`.
+ * Version 15 adds the four tables of [MIGRATION_14_15].
  */
 @Database(
   entities = [
@@ -88,11 +94,17 @@ import io.github.helios57.nitrosonic.database.entity.SyncWatermarkEntity
     PlaylistSongEntity::class,
     SongPlayEntity::class,
     BookmarkEntity::class,
+    PlaceSyncEntity::class,
+    ParkedPlacesEntity::class,
+    PlaceOfferEntity::class,
+    CompanionStateEntity::class,
   ],
-  version = 14,
+  version = 15,
   exportSchema = true,
 )
 abstract class NitrosonicDatabase : RoomDatabase() {
+  abstract fun companionDao(): CompanionDao
+
 
   abstract fun mediaProgressDao(): MediaProgressDao
 

@@ -15,6 +15,7 @@ import io.github.helios57.nitrosonic.database.MIGRATION_10_11
 import io.github.helios57.nitrosonic.database.MIGRATION_11_12
 import io.github.helios57.nitrosonic.database.MIGRATION_12_13
 import io.github.helios57.nitrosonic.database.MIGRATION_13_14
+import io.github.helios57.nitrosonic.database.MIGRATION_14_15
 import io.github.helios57.nitrosonic.database.MIGRATION_6_7
 import io.github.helios57.nitrosonic.database.MIGRATION_7_8
 import io.github.helios57.nitrosonic.database.MIGRATION_8_9
@@ -33,6 +34,7 @@ import io.github.helios57.nitrosonic.database.dao.BookSettingsDao
 import io.github.helios57.nitrosonic.database.dao.BookmarkDao
 import io.github.helios57.nitrosonic.database.dao.BrowseDao
 import io.github.helios57.nitrosonic.database.dao.ChapterDao
+import io.github.helios57.nitrosonic.database.dao.CompanionDao
 import io.github.helios57.nitrosonic.database.dao.LibraryDao
 import io.github.helios57.nitrosonic.database.dao.MediaProgressDao
 import io.github.helios57.nitrosonic.database.dao.OfflineDao
@@ -85,6 +87,7 @@ object DataModule {
         MIGRATION_11_12,
         MIGRATION_12_13,
         MIGRATION_13_14,
+        MIGRATION_14_15,
       )
       // Pre-release only, and still needed. Versions 1 through 6 have no `Migration` between them
       // -- Plan 2 Tasks 4, 5 and 6 and Plan 3 Task 11 each bumped `version` and wrote none -- so a
@@ -135,6 +138,9 @@ object DataModule {
   @dagger.multibindings.IntoSet
   fun providePlaylistSignOut(repository: PlaylistRepository): AccountScopedData =
     AccountScopedData { repository.clear() }
+
+  @Provides
+  fun provideCompanionDao(database: NitrosonicDatabase): CompanionDao = database.companionDao()
 
   @Provides
   fun provideBookmarkDao(database: NitrosonicDatabase): BookmarkDao = database.bookmarkDao()
@@ -309,5 +315,8 @@ object DataModule {
   interface AccountScopedDataSet {
     @dagger.multibindings.Multibinds
     fun accountScopedData(): Set<io.github.helios57.nitrosonic.database.AccountScopedData>
+
+    @dagger.multibindings.Multibinds
+    fun beforeSignOut(): Set<io.github.helios57.nitrosonic.database.BeforeSignOut>
   }
 }

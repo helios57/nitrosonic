@@ -64,6 +64,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+  implementation(project(":core:companion"))
   implementation(project(":core:database"))
   implementation(project(":core:designsystem"))
   // The `:app` -> `:core:media` edge, and the first time anything depends on that module at all.

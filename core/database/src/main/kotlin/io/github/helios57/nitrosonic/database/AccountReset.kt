@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Something held on this phone that belongs to one signed-in account and must not survive it --
@@ -12,6 +13,11 @@ import kotlinx.coroutines.CancellationException
  */
 fun interface AccountScopedData {
   suspend fun clear()
+}
+
+/** Something that still needs the login. It has [AccountReset.PATIENCE_MS], together with all others. */
+fun interface BeforeSignOut {
+  suspend fun run()
 }
 
 /**
@@ -35,9 +41,21 @@ class AccountReset @Inject constructor(
   private val database: NitrosonicDatabase,
   private val syncEngine: SyncEngine,
   private val scoped: Set<@JvmSuppressWildcards AccountScopedData>,
+  private val before: Set<@JvmSuppressWildcards BeforeSignOut> = emptySet(),
 ) {
 
   suspend fun signOut() {
+    // The last word to a server that may be out of reach: tried, and not waited for.
+    withTimeoutOrNull(PATIENCE_MS) {
+      for (step in before) {
+        try {
+          step.run()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+        }
+      }
+    }
     credentialStore.clear()
     syncEngine.forget {
       database.withTransaction {
@@ -58,5 +76,9 @@ class AccountReset @Inject constructor(
       } catch (_: Exception) {
       }
     }
+  }
+
+  companion object {
+    const val PATIENCE_MS = 3_000L
   }
 }
