@@ -51,7 +51,7 @@ class CompanionTriggers @Inject constructor(
     scope.launch {
       credentials.credentials.distinctUntilChanged().collect { login ->
         // At once, and before anything is played: from here on a place written down is this person's.
-        if (login != null) sync.signedInAs(login.username)
+        if (login != null) guarded { sync.signedInAs(login.username) }
         syncSoon()
       }
     }
@@ -65,7 +65,8 @@ class CompanionTriggers @Inject constructor(
         // The place of a playing book is written every few seconds. Once a minute is enough for that.
         withTimeoutOrNull(WHILE_PLAYING_MS) { places.playing.first { it == null } }
         delay(SETTLE_MS)
-        syncSoon()
+        // Every song that begins gets here too, and has nothing to say to the companion.
+        if (guarded { sync.hasChanges() } != false) syncSoon()
       }
     }
 
@@ -77,14 +78,16 @@ class CompanionTriggers @Inject constructor(
     )
   }
 
-  private suspend fun attempt(): SyncOutcome = try {
-    sync.syncNow()
+  private suspend fun attempt(): SyncOutcome = guarded { sync.syncNow() } ?: SyncOutcome.REFUSED
+
+  private suspend fun <T : Any> guarded(block: suspend () -> T): T? = try {
+    block()
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
     // Whatever it is, the player goes on without it. Only the kind: the message may hold what somebody listens to.
     Log.w("Companion", "The exchange failed: ${e.javaClass.name}")
-    SyncOutcome.REFUSED
+    null
   }
 
   /** Calls [onForeground] when the first screen of the app comes up, and not for every one after it. */

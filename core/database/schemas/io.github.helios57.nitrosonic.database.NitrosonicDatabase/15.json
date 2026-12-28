@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "c9443ef547f9265d05e99c7383a43141",
+    "identityHash": "1cc759bb4cc88885c8393c080364ad02",
     "entities": [
       {
         "tableName": "media_progress",
@@ -1006,12 +1006,18 @@
       },
       {
         "tableName": "parked_places",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account` TEXT NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`account`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account` TEXT NOT NULL, `part` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`account`, `part`))",
         "fields": [
           {
             "fieldPath": "account",
             "columnName": "account",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "part",
+            "columnName": "part",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
@@ -1024,7 +1030,8 @@
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "account"
+            "account",
+            "part"
           ]
         }
       },
@@ -1109,7 +1116,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c9443ef547f9265d05e99c7383a43141')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1cc759bb4cc88885c8393c080364ad02')"
     ]
   }
 }

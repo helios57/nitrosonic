@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,7 +62,8 @@ class PlaceSyncTest {
     val file = File(context.filesDir, "place-sync-$name-${System.nanoTime()}.preferences_pb")
     val credentials = CredentialStore(PreferenceDataStoreFactory.create { file })
     val books = AudiobookRepository(db.audiobookDao(), db.mediaProgressDao(), db.bookSettingsDao(), Clock.systemUTC())
-    val places = BookPlaces(ProgressGate(), AudiobookSnapshot(books, db.mediaProgressDao(), db.bookSettingsDao()))
+    val snapshot = AudiobookSnapshot(books, db.mediaProgressDao(), db.bookSettingsDao())
+    val places = BookPlaces(ProgressGate(), snapshot)
     val sync = PlaceSync(db, books, credentials, Accounts(db), places, Clock.systemUTC(), name) { CompanionClient(it) }
     val dao get() = db.companionDao()
 
@@ -249,6 +251,158 @@ class PlaceSyncTest {
     assertThat(a.place()).isEqualTo("part-1" to 300_000L)
   }
 
+  /** Heard for an hour without a network, and play pressed again before the exchange: that hour is no less real for it. */
+  @Test
+  fun pressingPlayDoesNotGiveUpWhatWasHeardBeforeIt(): Unit = runBlocking {
+    val (a, b) = goneOnElsewhere()
+    a.listenedTo("part-2", 500_000, start + 60 * MINUTE)
+    a.snapshot.refresh()
+    a.withPlayer(plays = true, at = 1) { player ->
+      a.listenedTo("part-2", 501_000, start + 90 * MINUTE)
+      a.exchange()
+      assertThat(stands(player).first).isEqualTo("part-2")
+      assertThat(a.offer()).describedAs("what was heard before that is nowhere to go to").isNull()
+    }
+    b.exchange()
+    assertThat(b.place()?.first).isEqualTo("part-2")
+  }
+
+  /** The same on a phone that never exchanged anything: its first exchange is set off by play. */
+  @Test
+  fun theFirstExchangeDoesNotBringBackLastMonth(): Unit = runBlocking {
+    val a = phone("A")
+    val b = phone("B")
+    b.listenedTo("part-1", 40_000, start - 30 * 24 * 60 * MINUTE)
+    b.exchange()
+    a.listenedTo("part-1", 400_000, start)
+    a.snapshot.refresh()
+    a.withPlayer(plays = true) { player ->
+      a.listenedTo("part-1", 401_000, start + 60 * MINUTE)
+      a.exchange()
+      assertThat(stands(player).second).describedAs("not where B was a month ago").isLessThan(39_000)
+    }
+    b.exchange()
+    assertThat(b.place()).isEqualTo("part-1" to 401_000L)
+  }
+
+  @Test
+  fun begunAnewWithoutANetworkGivesWayToWhatWasHeardLater(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    val b = phone("B")
+    a.listenedTo("part-1", 10_000, System.currentTimeMillis() - 2_000)
+    a.exchange()
+    b.exchange()
+    fake!!.isDown = true
+    a.books.restart("book")
+    a.sync.syncNow()
+    Thread.sleep(50)
+    fake.isDown = false
+    b.listenedTo("part-1", 90_000, System.currentTimeMillis())
+    b.exchange()
+    Thread.sleep(50)
+    a.exchange()
+    b.exchange()
+    assertThat(a.place()).isEqualTo("part-1" to 90_000L)
+    assertThat(b.place()).isEqualTo("part-1" to 90_000L)
+  }
+
+  /** Neither says how old its settings are, and the phone that was there first must not be overruled by a new one. */
+  @Test
+  fun theSettingsOfTheFirstPhoneStay(): Unit = runBlocking {
+    val a = phone("A")
+    val b = phone("B")
+    a.db.bookSettingsDao().upsert(BookSettingsEntity("book", 1.5f, true))
+    b.db.bookSettingsDao().upsert(BookSettingsEntity("book", 0.8f, false))
+    a.exchange()
+    b.exchange()
+    a.exchange()
+    for (phone in listOf(a, b)) assertThat(phone.db.bookSettingsDao().find("book")).isEqualTo(BookSettingsEntity("book", 1.5f, true))
+  }
+
+  /** What the way back does while the player stands still: nothing else would write that place down. */
+  @Test
+  fun goingBackIsKnownEverywhereBeforeAnythingIsPlayed(): Unit = runBlocking {
+    val (a, b) = goneOnElsewhere()
+    a.withPlayer(plays = false) { player ->
+      a.exchange()
+      val offer = a.offer()!!
+      a.places.follow(offer.mediaId, offer.positionMs)
+      a.places.changing(a.books.fileIds("book")) { a.books.moveTo(offer.mediaId, offer.positionMs) }
+      assertThat(stands(player)).isEqualTo("part-1" to 10_000L)
+      assertThat(a.place()).isEqualTo("part-1" to 10_000L)
+    }
+    a.exchange()
+    b.exchange()
+    assertThat(b.place()).isEqualTo("part-1" to 10_000L)
+  }
+
+  @Test
+  fun aBookBegunAnewElsewhereTakesTheStandingPlayerToTheStart(): Unit = runBlocking {
+    val a = phone("A")
+    val b = phone("B")
+    a.listenedTo("part-1", 10_000, start)
+    a.exchange()
+    b.exchange()
+    b.books.restart("book")
+    b.exchange()
+    a.withPlayer(plays = false) { player ->
+      a.exchange()
+      assertThat(stands(player)).isEqualTo("part-1" to 0L)
+    }
+  }
+
+  /** The service came later than the second person on this phone. */
+  @Test
+  fun placesFromBeforeThereWasAServiceStayWithWhoHeardThem(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A", user = "Anna")
+    a.sync.signedInAs("Anna")
+    a.listenedTo("part-1", 10_000, start)
+    a.sync.signOut()
+    a.signIn("ben")
+    a.sync.signedInAs("ben")
+    a.exchange()
+    assertThat(fake!!.entries("ben")).isEmpty()
+    a.signIn("anna")
+    a.exchange()
+    assertThat(fake.entries("anna").keys.map { it.id }).containsExactly("part-1")
+  }
+
+  /** Signed in to another server under the same name: its books are others, and it is not told of these. */
+  @Test
+  fun whatBelongsToNoBookHereIsNotSent(): Unit = runBlocking {
+    val a = phone("A")
+    a.db.bookmarkDao().insert(
+      BookmarkEntity(bookId = "elsewhere", mediaId = "x", positionMs = 1, note = "Private", createdAtEpochMs = start),
+    )
+    a.db.bookSettingsDao().upsert(BookSettingsEntity("elsewhere", 1.5f, true))
+    assertThat(a.sync.changes()).isEmpty()
+  }
+
+  /** A row the database cannot hand out again would have cost the phone everything, at every start. */
+  @Test
+  fun yearsOfListeningCanBePutAwayAndBroughtBack(): Unit = runBlocking {
+    val a = phone("A", user = "Anna")
+    a.sync.signedInAs("anna")
+    a.db.withTransaction { repeat(25_000) { a.listenedTo("a-song-with-an-id-as-long-as-they-are-$it", 1_000, start) } }
+    a.sync.signedInAs("ben")
+    assertThat(a.db.mediaProgressDao().findAll()).isEmpty()
+    a.sync.signedInAs("anna")
+    assertThat(a.db.mediaProgressDao().findAll()).hasSize(25_000)
+  }
+
+  @Test
+  fun aRefusedLoginIsNotTriedOverAndOver(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    a.credentials.save(SubsonicCredentials(url, "admin", "old password"))
+    repeat(5) { assertThat(a.sync.syncNow()).isEqualTo(SyncOutcome.REFUSED) }
+    assertThat(fake!!.logins).isEqualTo(1)
+    a.signIn()
+    a.exchange()
+  }
+
   /** Both know part 1, then B went on to part 4 and A has not heard of it. */
   private suspend fun goneOnElsewhere(): Pair<Phone, Phone> {
     val a = phone("A")
@@ -265,13 +419,13 @@ class PlaceSyncTest {
     withContext(Dispatchers.Main) { player.currentMediaItem?.mediaId to player.currentPosition }
 
   @OptIn(UnstableApi::class) // SilenceMediaSource
-  private suspend fun Phone.withPlayer(plays: Boolean, block: suspend (Player) -> Unit) {
+  private suspend fun Phone.withPlayer(plays: Boolean, at: Int = 0, block: suspend (Player) -> Unit) {
     val player = withContext(Dispatchers.Main) {
       ExoPlayer.Builder(context).build().apply {
         val files = (1..5).map { part ->
           SilenceMediaSource.Factory().setDurationUs(600_000_000).createMediaSource().apply { updateMediaItem(bookFile("part-$part")) }
         }
-        setMediaSources(files, 0, 10_000)
+        setMediaSources(files, at, 10_000)
         prepare()
         playWhenReady = plays
         places.attach(this)

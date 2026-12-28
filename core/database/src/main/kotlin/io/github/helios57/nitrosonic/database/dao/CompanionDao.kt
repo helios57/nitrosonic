@@ -4,12 +4,10 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.helios57.nitrosonic.database.entity.CompanionStateEntity
-import io.github.helios57.nitrosonic.database.entity.MediaProgressEntity
 import io.github.helios57.nitrosonic.database.entity.ParkedPlacesEntity
 import io.github.helios57.nitrosonic.database.entity.PlaceOfferEntity
 import io.github.helios57.nitrosonic.database.entity.PlaceSyncEntity
 import io.github.helios57.nitrosonic.database.entity.SongEntity
-import io.github.helios57.nitrosonic.model.LibraryRole
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -26,13 +24,6 @@ interface CompanionDao {
 
   @Query("UPDATE place_sync SET rev = 0")
   suspend fun unsettle()
-
-  /** The places in books. Music has places too, and those never leave the phone. */
-  @Query(
-    "SELECT p.* FROM media_progress p JOIN songs s ON s.id = p.mediaId WHERE s.libraryId IN " +
-      "(SELECT musicFolderId FROM libraries WHERE role = :role)",
-  )
-  suspend fun placesIn(role: LibraryRole): List<MediaProgressEntity>
 
   @Query("SELECT * FROM songs WHERE id IN (:ids)")
   suspend fun songs(ids: List<String>): List<SongEntity>
@@ -67,8 +58,8 @@ interface CompanionDao {
   @Upsert
   suspend fun park(places: ParkedPlacesEntity)
 
-  @Query("SELECT payload FROM parked_places WHERE account = :account")
-  suspend fun parked(account: String): String?
+  @Query("SELECT payload FROM parked_places WHERE account = :account ORDER BY part")
+  suspend fun parked(account: String): List<String>
 
   @Query("DELETE FROM parked_places WHERE account = :account")
   suspend fun unpark(account: String)

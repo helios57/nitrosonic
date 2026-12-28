@@ -18,10 +18,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.helios57.nitrosonic.database.AudiobookRepository
 import io.github.helios57.nitrosonic.database.PlaceOffers
 import io.github.helios57.nitrosonic.database.entity.PlaceOfferEntity
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
 import io.github.helios57.nitrosonic.media.AudiobookSnapshot
+import io.github.helios57.nitrosonic.media.BookPlaces
 import io.github.helios57.nitrosonic.media.PlaybackConnection
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +43,8 @@ class PlaceOfferViewModel @Inject constructor(
   private val launcher: BookPlaybackLauncher,
   private val connection: PlaybackConnection,
   private val snapshot: AudiobookSnapshot,
+  private val places: BookPlaces,
+  private val books: AudiobookRepository,
 ) : ViewModel() {
 
   /** For this book, or for the one on the player when it is null. */
@@ -57,6 +61,8 @@ class PlaceOfferViewModel @Inject constructor(
   fun follow(offer: PlaceOfferEntity) {
     viewModelScope.launch {
       launcher.seekTo(offer.mediaId, offer.positionMs)
+      // A player that stands still writes nothing down, and the book would open at the other place again.
+      places.changing(books.fileIds(offer.bookId)) { books.moveTo(offer.mediaId, offer.positionMs) }
       offers.withdraw(offer.bookId)
     }
   }

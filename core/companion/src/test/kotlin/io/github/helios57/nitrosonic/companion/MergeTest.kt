@@ -20,8 +20,8 @@ class MergeTest {
   private fun agreed(local: Local?, at: Long, rev: Long = 3, key: Key = Key(PROGRESS, "s")) =
     PlaceSyncEntity(key.kind, key.id, rev, at, local?.state ?: PlaceSyncEntity.GONE, "")
 
-  private fun judge(item: Item, local: Local?, agreed: PlaceSyncEntity?, barely: Boolean = false) =
-    judge(item, item.state()!!, local, agreed, now, barely)
+  private fun judge(item: Item, local: Local?, agreed: PlaceSyncEntity?, heardBefore: Long? = null) =
+    judge(item, item.state()!!, local, agreed, now, heardBefore)
 
   @Test
   fun `what nobody touched here is taken, however old it says it is`() {
@@ -42,9 +42,12 @@ class MergeTest {
   fun `pressing play is not listening`() {
     val pressedJustNow = place(5, 9_000)
     val before = agreed(place(5, 500), 500)
-    assertThat(judge(item(place(9, 700), 700), pressedJustNow, before, barely = true)).isEqualTo(Verdict.TAKE)
-    assertThat(judge(item(place(9, 700), 700), pressedJustNow, before, barely = false)).isEqualTo(Verdict.KEEP)
-    assertThat(judge(item(place(9, 400), 400), pressedJustNow, before, barely = true)).isEqualTo(Verdict.KEEP)
+    assertThat(judge(item(place(9, 700), 700), pressedJustNow, before, heardBefore = 500)).isEqualTo(Verdict.TAKE)
+    assertThat(judge(item(place(9, 700), 700), pressedJustNow, before)).isEqualTo(Verdict.KEEP)
+    assertThat(judge(item(place(9, 400), 400), pressedJustNow, before, heardBefore = 500)).isEqualTo(Verdict.KEEP)
+    // Heard here without a network after both had agreed: pressing play does not make that any less true.
+    assertThat(judge(item(place(9, 700), 700), pressedJustNow, before, heardBefore = 800)).isEqualTo(Verdict.KEEP)
+    assertThat(judge(item(place(9, 700), 700), pressedJustNow, null, heardBefore = 800)).isEqualTo(Verdict.KEEP)
   }
 
   @Test
@@ -70,6 +73,8 @@ class MergeTest {
     val fast = BookSettingsEntity("b", 1.5f, false).toLocal()
     val slow = BookSettingsEntity("b", 0.8f, true).toLocal()
     assertThat(judge(item(fast, 5, key = key), slow, null)).isEqualTo(Verdict.TAKE)
+    // What a first exchange sends, because no phone knows how old its settings are.
+    assertThat(judge(item(fast, changedAt(fast, null, now), key = key), slow, null)).isEqualTo(Verdict.TAKE)
     assertThat(judge(item(fast, 5, key = key), slow, agreed(BookSettingsEntity("b", 1f, false).toLocal(), 3, key = key))).isEqualTo(Verdict.KEEP)
   }
 

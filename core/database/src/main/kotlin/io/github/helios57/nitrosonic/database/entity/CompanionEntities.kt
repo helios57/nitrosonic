@@ -26,9 +26,9 @@ data class PlaceSyncEntity(
   }
 }
 
-/** The places of somebody who is signed out on this phone at the moment. */
-@Entity(tableName = "parked_places")
-data class ParkedPlacesEntity(@PrimaryKey val account: String, val payload: String)
+/** The places of somebody who is signed out on this phone at the moment, in parts because a row has a largest size. */
+@Entity(tableName = "parked_places", primaryKeys = ["account", "part"])
+data class ParkedPlacesEntity(val account: String, val part: Int, val payload: String)
 
 /** Another place in a book that the listener may want instead of the current one. */
 @Entity(tableName = "place_offers")

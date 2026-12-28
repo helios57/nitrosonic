@@ -252,8 +252,8 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
         "`atEpochMs` INTEGER NOT NULL, `state` TEXT NOT NULL, `device` TEXT NOT NULL, PRIMARY KEY(`kind`, `id`))",
     )
     db.execSQL(
-      "CREATE TABLE IF NOT EXISTS `parked_places` (`account` TEXT NOT NULL, `payload` TEXT NOT NULL, " +
-        "PRIMARY KEY(`account`))",
+      "CREATE TABLE IF NOT EXISTS `parked_places` (`account` TEXT NOT NULL, `part` INTEGER NOT NULL, " +
+        "`payload` TEXT NOT NULL, PRIMARY KEY(`account`, `part`))",
     )
     db.execSQL(
       "CREATE TABLE IF NOT EXISTS `place_offers` (`bookId` TEXT NOT NULL, `device` TEXT NOT NULL, " +

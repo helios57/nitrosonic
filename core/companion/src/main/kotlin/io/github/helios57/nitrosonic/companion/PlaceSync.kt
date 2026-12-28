@@ -17,7 +17,6 @@ import io.github.helios57.nitrosonic.database.entity.PlaceSyncEntity
 import io.github.helios57.nitrosonic.media.BookPlaces
 import io.github.helios57.nitrosonic.media.LoadedFile
 import io.github.helios57.nitrosonic.model.BookSettings
-import io.github.helios57.nitrosonic.model.LibraryRole
 import io.github.helios57.nitrosonic.model.Song
 import io.github.helios57.nitrosonic.network.SubsonicAuth
 import io.github.helios57.nitrosonic.model.SubsonicCredentials
@@ -78,9 +77,13 @@ class PlaceSync internal constructor(
   /** The server that was asked for a companion, the answer, and when that was. */
   private var found: Triple<String, Boolean, Long>? = null
 
+  /** A login the music server refused, and when. Asking on with it would lock out this person's other devices. */
+  private var refused: Pair<SubsonicCredentials, Long>? = null
+
   suspend fun syncNow(): SyncOutcome = lock.withLock {
     val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
     accounts.switchTo(login.username)
+    noteCleared()
     if (dao.state(Accounts.OFF) != null) return SyncOutcome.SWITCHED_OFF
     attempt { client -> exchange(client, login) }
   }
@@ -88,6 +91,12 @@ class PlaceSync internal constructor(
   /** Keeps the places of two people on one phone apart. Needs no network, so it runs as soon as somebody signs in. */
   suspend fun signedInAs(user: String) {
     lock.withLock { accounts.switchTo(user) }
+  }
+
+  /** Whether this phone has something to tell. Asks nobody. */
+  suspend fun hasChanges(): Boolean = lock.withLock {
+    noteCleared()
+    credentials.load() != null && dao.state(Accounts.OFF) == null && changes().isNotEmpty()
   }
 
   suspend fun setEnabled(enabled: Boolean) = lock.withLock {
@@ -160,10 +169,19 @@ class PlaceSync internal constructor(
         if (e.status != 401) throw e
       }
     }
+    refused?.let { (tried, at) ->
+      if (tried == login && abs(clock.millis() - at) < ASK_AGAIN_MS) throw RefusedException(401)
+    }
     val salt = ByteArray(12).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
     val install = dao.state(Accounts.INSTALL)
       ?: UUID.randomUUID().toString().also { dao.setState(CompanionStateEntity(Accounts.INSTALL, it)) }
-    val answer = client.login(LoginRequest(login.username, SubsonicAuth.token(login.password, salt), salt, install, deviceName))
+    val answer = try {
+      client.login(LoginRequest(login.username, SubsonicAuth.token(login.password, salt), salt, install, deviceName))
+    } catch (e: RefusedException) {
+      if (e.status == 401) refused = login to clock.millis()
+      throw e
+    }
+    refused = null
     key = login to answer.key
     return block(answer.key)
   }
@@ -171,10 +189,7 @@ class PlaceSync internal constructor(
   private suspend fun exchange(client: CompanionClient, login: SubsonicCredentials) {
     suspend fun ask(changes: List<Change>): SyncResponse {
       val request = SyncRequest(clock.millis(), dao.state(Accounts.EPOCH), dao.state(Accounts.SINCE)?.toLong() ?: 0, changes)
-      return authorised(client, login) { client.sync(it, request) }.also {
-        accounts.claim(login.username)
-        take(it)
-      }
+      return authorised(client, login) { client.sync(it, request) }.also { take(it) }
     }
 
     do { val answer = ask(emptyList()) } while (answer.more)
@@ -193,26 +208,55 @@ class PlaceSync internal constructor(
     dao.setState(CompanionStateEntity(Accounts.LAST, clock.millis().toString()))
   }
 
+  /**
+   * Writes down when a place was cleared, as nothing else does. It runs a few seconds after every change, with a
+   * network or without, so that something another device hears later is not taken for the older of the two.
+   */
+  private suspend fun noteCleared() = database.withTransaction {
+    val agreed = dao.agreed().filter { it.kind == PROGRESS && it.state != PlaceSyncEntity.GONE }
+    val noted = dao.allState().map { it.name }.filter { it.startsWith(Accounts.CLEARED) }.toSet()
+    if (agreed.isEmpty() && noted.isEmpty()) return@withTransaction
+    val here = database.mediaProgressDao().findAll().map { it.mediaId }.toSet()
+    val cleared = agreed.map { it.id }.filter { it !in here }.map { Accounts.CLEARED + it }.toSet()
+    (noted - cleared).forEach { dao.clearState(it) }
+    (cleared - noted).forEach { dao.setState(CompanionStateEntity(it, clock.millis().toString())) }
+  }
+
+  private suspend fun clearedAt(key: Key): Long? =
+    if (key.kind == PROGRESS) dao.state(Accounts.CLEARED + key.id)?.toLong() else null
+
   /** What was changed here and the companion does not know. */
-  internal suspend fun changes(): List<Change> = database.withTransaction {
+  internal suspend fun changes(): List<Change> {
+    val bookOf = books.observeAudiobookItems().first()
+    return database.withTransaction { changes(bookOf.keys, bookOf.values.toSet()) }
+  }
+
+  /** Only what belongs to a book here: another server may be asked under the same name, and its books are others. */
+  private suspend fun changes(files: Set<String>, bookIds: Set<String>): List<Change> {
     val now = clock.millis()
     val agreed = dao.agreed().associateBy { Key(it.kind, it.id) }
-    val here = locals()
+    val all = locals()
+    val here = all.filterKeys { key ->
+      when (key.kind) {
+        PROGRESS -> key.id in files
+        BOOKMARK -> key.id.substringBeforeLast('|').substringBeforeLast('|') in files
+        else -> key.id in bookIds
+      }
+    }
     val refs = refs(here.values)
     val changed = here.values.filter { changedHere(it, agreed[it.key]) }.map {
       val before = agreed[it.key]
       Change(it.key.kind, it.key.id, changedAt(it, before, now), before?.rev ?: 0, data = it.data, ref = refs[it.key])
     }
     val gone = agreed.filter { (key, entry) ->
-      key !in here && changedHere(null, entry) &&
-        // Its book may only be missing from the mirror at the moment. That is not a deletion.
-        (key.kind != PROGRESS || database.mediaProgressDao().find(key.id) == null)
-    }.map { (key, entry) -> Change(key.kind, key.id, changedAt(null, entry, now), entry.rev, deleted = true) }
-    (changed + gone).filter { it.id.length <= MAX_ID && it.data.toString().length <= MAX_DATA }
+      // Not in [all]: a book may only be missing from the mirror at the moment, and that is not a deletion.
+      key !in all && changedHere(null, entry)
+    }.map { (key, entry) -> Change(key.kind, key.id, changedAt(null, entry, clearedAt(key) ?: now), entry.rev, deleted = true) }
+    return (changed + gone).filter { it.id.length <= MAX_ID && it.data.toString().length <= MAX_DATA }
   }
 
   private suspend fun locals(): Map<Key, Local> = (
-    dao.placesIn(LibraryRole.AUDIOBOOKS).map { it.toLocal() } +
+    database.mediaProgressDao().findAll().map { it.toLocal() } +
       database.bookmarkDao().findAll().map { it.toLocal() } +
       database.bookSettingsDao().findAll().map { it.toLocal() }
     ).associateBy { it.key }
@@ -257,8 +301,8 @@ class PlaceSync internal constructor(
       val state = item.state() ?: continue
       val key = Key(item.kind, item.id)
       val local = local(key, item)
-      val barely = loaded?.hasBarelyBegun == true && key == Key(PROGRESS, loaded.mediaId)
-      val verdict = judge(item, state, local, agreed[key], now, barely)
+      val heardBefore = loaded?.takeIf { it.hasBarelyBegun && key == Key(PROGRESS, it.mediaId) }?.heardBeforeEpochMs
+      val verdict = judge(item, state, local, agreed[key], clearedAt(key) ?: now, heardBefore)
       val later = key.kind == PROGRESS && local != null && !item.mine && item.at > local.at!!
       if (verdict == Verdict.TAKE || verdict == Verdict.SAME && later) write(key, item)
       // An own entry comes back with the time the server gave it; what counts here is the one it was stored with.
@@ -332,14 +376,18 @@ class PlaceSync internal constructor(
   private suspend fun afterwards(book: String, before: Standing, newest: Item?, loaded: LoadedFile?) {
     val theirs = newest?.data?.read<ProgressData>()?.takeUnless { it.finished }?.let { Place(newest.id, it.positionMs) }
     val now = books.resumePoint(book)?.let { Place(it.mediaId, it.positionMs) }
-    val wentOnThere = theirs != null && newest.at > before.agreedAt
-    val jumps = loaded?.hasBarelyBegun == true && wentOnThere
+    val barely = loaded?.hasBarelyBegun == true
+    val heard = maxOf(before.agreedAt, loaded?.heardBeforeEpochMs?.takeIf { barely } ?: 0)
+    val wentOnThere = theirs != null && newest.at > heard
+    val jumps = barely && wentOnThere
     val target = if (jumps) theirs else now
     if (loaded != null && target != null && (jumps || !loaded.isPlaying)) {
       val followed = places.follow(target.mediaId, target.positionMs)
       // Pressing play made the file this phone just left the newest one, and the other devices would go back to it.
-      if (jumps && followed && target.mediaId != loaded.mediaId) places.changing(emptyList()) { heardNow(target.mediaId) }
+      if (jumps && followed) places.changing(emptyList()) { books.moveTo(target.mediaId, target.positionMs) }
     }
+    // Begun anew or finished elsewhere. Left where it stands, play would bring the old place back everywhere.
+    if (loaded != null && !loaded.isPlaying && target == null) before.files.firstOrNull()?.let { places.follow(it.id, 0) }
 
     val from = before.place
     if (target == null) dao.withdraw(book)
@@ -350,11 +398,6 @@ class PlaceSync internal constructor(
     val otherMs = before.files.timeOf(other ?: return)
     if (abs(otherMs - before.files.timeOf(target)) < WORTH_OFFERING_MS) return
     dao.offer(PlaceOfferEntity(book, newest.device, other.mediaId, other.positionMs, otherMs, taken, clock.millis()))
-  }
-
-  private suspend fun heardNow(mediaId: String) {
-    val row = database.mediaProgressDao().find(mediaId) ?: return
-    database.mediaProgressDao().upsert(row.copy(lastPlayedAtEpochMs = maxOf(row.lastPlayedAtEpochMs, clock.millis())))
   }
 
   private fun List<Song>.timeOf(place: Place): Long =

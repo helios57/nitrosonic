@@ -1,5 +1,6 @@
 package io.github.helios57.nitrosonic.companion
 
+import io.github.helios57.nitrosonic.network.SubsonicAuth
 import kotlinx.serialization.json.Json
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -16,6 +17,7 @@ internal class FakeCompanion : AutoCloseable {
   private var valid = mutableMapOf<String, Pair<String, String>>()
   var epoch = 1
   var isDown = false
+  var logins = 0
   val requests = mutableListOf<String>()
 
   class Entry(val item: Item, val install: String)
@@ -47,6 +49,8 @@ internal class FakeCompanion : AutoCloseable {
     if (path == "info") return ok("""{"service":"nitrosonic-companion","api":1}""")
     if (path == "login") {
       val login = json.decodeFromString<LoginRequest>(request.body!!.utf8())
+      logins++
+      if (login.token != SubsonicAuth.token("testpass", login.salt)) return MockResponse(code = 401)
       names[login.installId] = login.deviceName
       val key = "key-${keys++}"
       valid[key] = login.user.lowercase() to login.installId

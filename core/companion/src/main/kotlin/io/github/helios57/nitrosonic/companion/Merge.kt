@@ -73,12 +73,12 @@ internal fun changedHere(local: Local?, agreed: PlaceSyncEntity?): Boolean = whe
   else -> local?.key?.kind == PROGRESS && local.at!! > agreed.atEpochMs
 }
 
-/** Since when the entry is as it is here. */
+/** Since when the entry is as it is here. [now]: when it was cleared, if it was and that is known. */
 internal fun changedAt(local: Local?, agreed: PlaceSyncEntity?, now: Long): Long = when {
   local?.key?.kind == PROGRESS -> local.at!!
   agreed != null && agreed.state == (local?.state ?: PlaceSyncEntity.GONE) -> agreed.atEpochMs
   // Never agreed on. Settings do not say how old they are, so those of a device that is known already win.
-  agreed == null -> local?.at ?: 1L
+  agreed == null -> local?.at ?: UNKNOWN_AGE
   local?.key?.kind == BOOKMARK && agreed.state != PlaceSyncEntity.GONE -> local.at!!
   else -> now
 }
@@ -86,16 +86,22 @@ internal fun changedAt(local: Local?, agreed: PlaceSyncEntity?, now: Long): Long
 internal enum class Verdict { TAKE, KEEP, SAME }
 
 /**
- * What to do with [item] from the companion. [barelyBegun]: the entry was only touched by pressing play, so its time
- * is not a reason to keep it.
+ * What to do with [item] from the companion. [heardBefore]: the entry was only touched by pressing play, so its time
+ * is not a reason to keep it, and this is when its book was really heard last.
  */
-internal fun judge(item: Item, state: String, local: Local?, agreed: PlaceSyncEntity?, now: Long, barelyBegun: Boolean): Verdict {
+internal fun judge(item: Item, state: String, local: Local?, agreed: PlaceSyncEntity?, now: Long, heardBefore: Long?): Verdict {
   if (state == (local?.state ?: PlaceSyncEntity.GONE)) return Verdict.SAME
   if (!changedHere(local, agreed)) return Verdict.TAKE
   // An echo of something this phone said, and it has moved on meanwhile.
   if (item.mine && local != null && agreed?.rev != 0L) return Verdict.KEEP
-  val here = if (barelyBegun) agreed?.atEpochMs ?: 0L else changedAt(local, agreed, now)
+  val here = when {
+    heardBefore != null -> maxOf(agreed?.atEpochMs ?: 0L, heardBefore)
+    // Two phones that do not know how old their settings are: those of the phone that came first count.
+    agreed == null && item.kind == SETTINGS -> 0L
+    else -> changedAt(local, agreed, now)
+  }
   return if (item.at > here) Verdict.TAKE else Verdict.KEEP
 }
 
 internal const val MAX_NOTE = 1_000
+private const val UNKNOWN_AGE = 1L

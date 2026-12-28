@@ -210,6 +210,22 @@ class AudiobookRepository @Inject constructor(
   /** Every file of the book, for a caller that has to keep the player off their rows. */
   suspend fun fileIds(bookId: String): List<String> = filesOf(bookId).map { it.id }
 
+  /** The listener is at this place now, although nothing was played there yet. */
+  suspend fun moveTo(mediaId: String, positionMs: Long) {
+    val row = mediaProgressDao.find(mediaId)
+    mediaProgressDao.upsert(
+      MediaProgressEntity(
+        mediaId = mediaId,
+        positionMs = positionMs,
+        isFinished = false,
+        lastPlayedAtEpochMs = maxOf(row?.lastPlayedAtEpochMs ?: 0L, clock.millis()),
+        speed = row?.speed ?: BookSettings.DEFAULT_SPEED,
+        skipSilence = row?.skipSilence ?: false,
+        gainDb = row?.gainDb ?: 0.0f,
+      ),
+    )
+  }
+
   /**
    * Mark a book finished by hand, **keeping the listener's place**.
    *

@@ -14,30 +14,31 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Whose places are on this phone. Without a companion nobody asks: whoever signs in finds the places of whoever was
- * there before, as it always was. As soon as places are exchanged they belong to an account, and the places of one
- * account must never be sent as those of another.
+ * Whose places are on this phone. They belong to whoever is signed in, whether there is a companion or not: it may
+ * come later, and the places of one account must never be sent as those of another.
  */
 class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
 
   private val dao get() = database.companionDao()
 
   /** From now on the places here are [user]'s, if they were nobody's. */
-  internal suspend fun claim(user: String) = database.withTransaction {
-    if (dao.state(OWNER) == null) dao.setState(CompanionStateEntity(OWNER, accountOf(user)))
-  }
+  private suspend fun claim(account: String) = dao.setState(CompanionStateEntity(OWNER, account))
 
-  /** Puts somebody else's places away and brings back [user]'s. True when it had to. */
-  internal suspend fun switchTo(user: String): Boolean = database.withTransaction {
+  /** Puts somebody else's places away and brings back [user]'s. */
+  internal suspend fun switchTo(user: String) = database.withTransaction {
     val account = accountOf(user)
     val owner = dao.state(OWNER)
-    if (owner == null || owner == account) return@withTransaction false
-    dao.park(ParkedPlacesEntity(owner, Json.encodeToString(collect())))
-    clear()
-    dao.parked(account)?.let { restore(Json.decodeFromString(it)) }
-    dao.unpark(account)
-    dao.setState(CompanionStateEntity(OWNER, account))
-    true
+    if (owner == account) return@withTransaction
+    if (owner != null) {
+      dao.unpark(owner)
+      Json.encodeToString(collect()).chunked(PART_CHARS).forEachIndexed { part, payload ->
+        dao.park(ParkedPlacesEntity(owner, part, payload))
+      }
+      clear()
+      dao.parked(account).takeIf { it.isNotEmpty() }?.let { restore(Json.decodeFromString(it.joinToString(""))) }
+      dao.unpark(account)
+    }
+    claim(account)
   }
 
   private suspend fun collect() = Parked(
@@ -50,7 +51,7 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     settings = database.bookSettingsDao().findAll().map { Parked.Settings(it.bookId, it.speed, it.skipSilence) },
     agreed = dao.agreed().map { Parked.Agreed(it.kind, it.id, it.rev, it.atEpochMs, it.state, it.device) },
     offers = dao.offers().map { Parked.Offer(it.bookId, it.device, it.mediaId, it.positionMs, it.bookPositionMs, it.taken, it.atEpochMs) },
-    state = dao.allState().filter { it.name in PERSONAL }.associate { it.name to it.value },
+    state = dao.allState().filter { it.name in PERSONAL || it.name.startsWith(CLEARED) }.associate { it.name to it.value },
   )
 
   private suspend fun clear() {
@@ -59,7 +60,7 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     dao.clearSettings()
     dao.clearAgreed()
     dao.clearOffers()
-    PERSONAL.forEach { dao.clearState(it) }
+    dao.allState().map { it.name }.filter { it in PERSONAL || it.startsWith(CLEARED) }.forEach { dao.clearState(it) }
   }
 
   private suspend fun restore(parked: Parked) {
@@ -124,6 +125,12 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     const val OFF = "off"
     const val LAST = "last"
     const val INSTALL = "install"
+
+    /** Followed by a file: when its place was cleared here. The row that could say so is gone. */
+    const val CLEARED = "cleared:"
+
+    /** Android cannot read a row of more than two megabytes. */
+    private const val PART_CHARS = 250_000
     private val PERSONAL = setOf(EPOCH, SINCE, OFF, LAST)
 
     /** Names mean the same person however they are written: the music server does not tell them apart either. */

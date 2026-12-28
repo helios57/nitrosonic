@@ -57,11 +57,13 @@ Nitrosonic does not call any of them.
 
 **To the companion service, only if your own server runs one:** a small service that whoever runs your
 server can put at the same address, so that a book goes on where you stopped on another device. If
-Nitrosonic finds it, it sends your place in each book, your bookmarks with their notes, and each book's
-speed and silence skipping, each with the time it was set, and the name of your phone (as set in Android, or its model) with a random
-number for this installation, so that you can tell your devices apart. It signs in with the account you
-already use, without sending the password itself. Nothing about music is sent. Under Settings, "Books on
-all your devices", you can switch this off and delete everything the service holds about you. If your
+Nitrosonic finds it, it sends your place in each file of a book together with what that file is called
+(album, artist, title, its number and its length), your bookmarks with their notes, and each book's speed
+and silence skipping, each with the time it was set. It also sends the name of your phone (as set in
+Android, or its model) with a random number for this installation, so that you can tell your devices
+apart. It signs in with the account you already use, without sending the password itself. Nothing about
+music is sent. Under Settings, "Books on all your devices", you can switch this off and delete everything
+the service holds about you. The copies it makes every night as a safeguard go two weeks later. If your
 server has no such service, all of this stays on your phone.
 
 **Two things do go to your server, and only because you asked for them by tapping: your thumbs and
