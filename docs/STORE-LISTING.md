@@ -104,17 +104,15 @@ audiobook, and watch it turn up in your library. Each needs an https address.
 WHAT YOU LISTEN TO STAYS YOURS
 
 - No account, no sign-up, no telemetry, no analytics, no ads, no crash reporting
-- The only computer Nitrosonic talks to is the server whose address you typed in
-- It never reports back what you played. The Subsonic protocol has endpoints for that; Nitrosonic
-  does not call them
-- Where you are in each book goes to your own server or nowhere
+- Nitrosonic talks only to servers whose addresses you typed in, and to speakers you pick
+- What you played and where you are in each book go to your own server, if it runs the companion
+  service for that, or nowhere. You can see it, delete it and switch it off
 - Your server password is sealed with an Android Keystore key and kept out of device backups
 - Free software, MIT licence, whole source public
 
 NOT IN THIS VERSION
 
-There is no Chromecast support, no Wear OS app, and no Material You.
-Nothing you listen to is ever scrobbled back to your server, and that is a promise, not a gap.
+There is no Chromecast support, no scrobbling, no Wear OS app, and no Material You.
 
 Needs Android 8.0 or newer and a server you can reach from your phone.
 Source, issue tracker and privacy policy: github.com/helios57/nitrosonic
@@ -276,7 +274,8 @@ symbol. It is deliberately a weak check of a strong discipline: it cannot tell y
 | One tap shuffles a library in the car | `core/model/src/main/kotlin/io/github/helios57/nitrosonic/model/browse/BrowseTree.kt` | `Shuffle ` |
 | "Play … on Nitrosonic" works with the app closed | `core/media/src/main/kotlin/io/github/helios57/nitrosonic/media/NitroPlaybackService.kt` | `playFromSearch` |
 | No analytics, advertising or crash reporting dependency | `gradle/libs.versions.toml` | `[libraries]` |
-| Listening history is never sent to the server | `core/media/src/main/kotlin/io/github/helios57/nitrosonic/media/ProgressWriter.kt` | `class ProgressWriter` |
+| What you played goes to the companion service on the user's own server, or nowhere | `core/companion/src/main/kotlin/io/github/helios57/nitrosonic/companion/PlayHistory.kt` | `suggestions.areKnownFor(login)` |
+| ...and can be seen, deleted and switched off | `feature/settings/src/main/kotlin/io/github/helios57/nitrosonic/settings/SuggestionsSection.kt` | `HISTORY_DELETE_LABEL` |
 | Book positions stay on the phone, or go to a service at the address of the user's own server | `core/companion/src/main/kotlin/io/github/helios57/nitrosonic/companion/CompanionClient.kt` | `class CompanionClient` |
 | The password is sealed with an Android Keystore key | `core/database/src/main/kotlin/io/github/helios57/nitrosonic/database/KeystoreCipher.kt` | `AndroidKeyStore` |
 | Excluded from device backups | `app/src/main/AndroidManifest.xml` | `android:allowBackup="false"` |
@@ -320,7 +319,7 @@ audit that produced this list.
 | Capability | Status in this build |
 |---|---|
 | Casting to Chromecast | `core/cast` speaks SSDP and UPnP `AVTransport`, and only those. There is no Google Cast dependency in `gradle/libs.versions.toml` and no `CastContext` anywhere in the tree. Sonos is reached *as* a DLNA renderer, not through SMAPI. |
-| Scrobbling / play counts sent back to the server | Never, and structurally: `SubsonicApi` declares eight read endpoints and no write one, and `core/network`'s own `LocalOnlyProgressTest` fails the build if one is added. |
+| Scrobbling / play counts sent back to the music server | Never, and structurally: `SubsonicApi` declares no endpoint for it (what the companion service is told is in `docs/PRIVACY.md`), and `core/network`'s own `LocalOnlyProgressTest` fails the build if one is added. |
 | Wear OS app | There is no watch module at all: `:wear` and `:core:watchlink` were deleted, nothing declares `wearApp(...)`, and `release.yml` assembles and signs `:app` and only `:app`. A watch controls playback by rendering the phone's `MediaSession`, which ships no APK. |
 | Material You / dynamic colour | Light and dark only, from a fixed palette that follows the system setting. |
 

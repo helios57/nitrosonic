@@ -52,6 +52,14 @@ internal class FakeCompanion : AutoCloseable {
 
   fun songs(user: String): Map<String, OwnSong> = synchronized(this) { songs[user].orEmpty() }
 
+  /** Each once, however often it was sent. */
+  private val plays = mutableMapOf<String, LinkedHashSet<Play>>()
+
+  /** What the next request with plays is answered with instead of taking them. */
+  var playsRefused: Int? = null
+
+  fun plays(user: String): List<Play> = synchronized(this) { plays[user].orEmpty().toList() }
+
   fun forgetSongs() = synchronized(this) {
     songs.clear()
     states.clear()
@@ -80,9 +88,21 @@ internal class FakeCompanion : AutoCloseable {
       "songs" -> if (suggests) take(user, json.decodeFromString(unpacked(request))) else MockResponse(code = 404)
       "suggest" -> if (suggests) suggest(user, json.decodeFromString(unpacked(request))) else MockResponse(code = 404)
       "answer" -> MockResponse(code = 204).also { answers += json.decodeFromString<AnswerRequest>(request.body!!.utf8()) }
+      "plays" -> playsRefused?.let { playsRefused = null; MockResponse(code = it) } ?: MockResponse(code = 204).also {
+        val sent = json.decodeFromString<PlaysRequest>(request.body!!.utf8()).plays
+        check(sent.size <= 500)
+        plays.getOrPut(user, ::LinkedHashSet) += sent
+      }
+      "me/history" -> if (request.method == "DELETE") {
+        MockResponse(code = 204).also { plays.remove(user) }
+      } else {
+        val all = plays[user].orEmpty().sortedByDescending { it.at }
+        ok(json.encodeToString(HistoryResponse(all.size, all.lastOrNull()?.at, all.take(50))))
+      }
       "logout" -> MockResponse(code = 204).also { valid.remove(key) }
       "me/data" -> MockResponse(code = 204).also {
         people.remove(user)
+        plays.remove(user)
         songs.remove(user)
         states.remove(user)
         valid.values.removeAll { it.first == user }

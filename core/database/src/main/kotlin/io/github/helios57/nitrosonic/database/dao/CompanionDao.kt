@@ -1,9 +1,11 @@
 package io.github.helios57.nitrosonic.database.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.helios57.nitrosonic.database.entity.CompanionStateEntity
+import io.github.helios57.nitrosonic.database.entity.HeardSongEntity
 import io.github.helios57.nitrosonic.database.entity.MusicSongRow
 import io.github.helios57.nitrosonic.database.entity.ParkedPlacesEntity
 import io.github.helios57.nitrosonic.database.entity.PlaceOfferEntity
@@ -69,6 +71,32 @@ interface CompanionDao {
 
   @Query("DELETE FROM told_songs")
   suspend fun untellAllSongs()
+
+  @Insert
+  suspend fun addHeard(song: HeardSongEntity)
+
+  /** The oldest first. */
+  @Query("SELECT * FROM heard_songs WHERE account = :account ORDER BY `row` LIMIT :limit")
+  suspend fun heard(account: String, limit: Int): List<HeardSongEntity>
+
+  @Query("SELECT COUNT(*) FROM heard_songs")
+  suspend fun heardCount(): Int
+
+  @Query("DELETE FROM heard_songs WHERE `row` IN (:rows)")
+  suspend fun deleteHeard(rows: List<Long>)
+
+  @Query("DELETE FROM heard_songs WHERE account = :account")
+  suspend fun deleteHeardOf(account: String)
+
+  @Query("DELETE FROM heard_songs")
+  suspend fun clearHeard()
+
+  /** Drops what began before [before], and all but the newest [keep]. */
+  @Query(
+    "DELETE FROM heard_songs WHERE atEpochMs < :before OR `row` NOT IN " +
+      "(SELECT `row` FROM heard_songs ORDER BY `row` DESC LIMIT :keep)",
+  )
+  suspend fun trimHeard(before: Long, keep: Int)
 
   @Upsert
   suspend fun offer(offer: PlaceOfferEntity)

@@ -65,8 +65,9 @@ class PlaceSyncTest {
     val snapshot = AudiobookSnapshot(books, db.mediaProgressDao(), db.bookSettingsDao())
     val places = BookPlaces(ProgressGate(), snapshot)
     val session = CompanionSession(db, credentials, Clock.systemUTC(), name) { CompanionClient(it) }
-    val sync = PlaceSync(db, books, credentials, Accounts(db), places, Clock.systemUTC(), session)
     val suggestions = Suggestions(db, credentials, session, Clock.systemUTC())
+    val history = PlayHistory(db, credentials, session, suggestions, Clock.systemUTC())
+    val sync = PlaceSync(db, books, credentials, Accounts(db), places, Clock.systemUTC(), session, history)
     val dao get() = db.companionDao()
 
     suspend fun signIn(user: String = "admin") = credentials.save(SubsonicCredentials(url, user, "testpass"))
@@ -485,6 +486,24 @@ class PlaceSyncTest {
     a.suggestions.setEnabled(true)
     assertThat(a.suggestions.suggest(listOf("tune"), null)).isNotNull
     assertThat(fake.songs("admin").keys).containsExactly("tune")
+  }
+
+  @Test
+  fun whatWasPlayedGoesWithEverythingElseAndIsNotKeptAgain(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    a.suggestions.prepare()
+    a.history.heard("tune", start, skipped = false)
+    a.history.send()
+    a.history.heard("tune", start + 1, skipped = false)
+    assertThat(a.sync.deleteFromCompanion()).isEqualTo(SyncOutcome.DONE)
+    assertThat(fake!!.plays("admin")).isEmpty()
+
+    a.suggestions.setEnabled(true)
+    a.suggestions.prepare()
+    a.history.heard("tune", start + 2, skipped = false)
+    a.history.send()
+    assertThat(fake.plays("admin")).describedAs("until it is switched on again").isEmpty()
   }
 
   @Test

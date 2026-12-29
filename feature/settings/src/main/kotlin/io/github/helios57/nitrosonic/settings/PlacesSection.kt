@@ -28,8 +28,9 @@ const val PLACES_SUMMARY: String =
 const val PLACES_DELETE_LABEL: String = "Delete from the server"
 const val PLACES_DELETE_TITLE: String = "Delete your places from the server?"
 const val PLACES_DELETE_TEXT: String =
-  "They stay on this phone, and this phone stops sending them. Switch it off on your other devices too, or they will " +
-    "send theirs again."
+  "They stay on this phone, and this phone stops sending them. What the server keeps about your music and what you " +
+    "played is deleted too, and song suggestions are switched off. Switch both off on your other devices as well, or " +
+    "they will send theirs again."
 const val PLACES_DELETE_CONFIRM: String = "Delete"
 const val PLACES_KEEP: String = "Cancel"
 

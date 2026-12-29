@@ -1,6 +1,6 @@
 # Nitrosonic — Privacy Policy
 
-**Last updated: 28 December 2026**
+**Last updated: 29 December 2026**
 
 Nitrosonic is a free, open-source music and audiobook player for Android. It plays from a
 [Navidrome](https://www.navidrome.org/) or Subsonic-compatible server **that you run and that you
@@ -18,8 +18,8 @@ Nitrosonic talks to are ones whose addresses you typed in yourself.
 | What | Where | Leaves the device? |
 |---|---|---|
 | Your server address and password | Encrypted with a key held in the Android Keystore | Only as authentication to *your* server |
-| A mirror of your library's metadata (album, artist and track names) | App-private database | No |
-| A copy of your playlists (their names and which tracks are in them) | App-private database; removed when you sign out | No |
+| A mirror of your library's metadata (album, artist and track names) | App-private database | Your music only to *your* server, and only if it runs the companion service described below |
+| A copy of your playlists (their names and which tracks are in them) | App-private database; removed when you sign out | Your playlists are on your server; the companion service is told as described below |
 | **Audiobook positions, per book** | App-private database | Only to *your* server, and only if it runs the companion service described below |
 | **Your audiobook bookmarks and the notes you type on them** | App-private database | As your audiobook positions |
 | Speed and silence skipping of each book | App-private database | As your audiobook positions |
@@ -29,6 +29,7 @@ Nitrosonic talks to are ones whose addresses you typed in yourself.
 | Covers shown on the lock screen, in the notification and in the car | App-private cache; removed when you sign out | No |
 | Playlists you chose to keep on the phone (their audio) | App-private storage; removed when you remove the playlist or sign out | No |
 | How often you played each song, and when last | App-private database; removed when you clear your often played songs in the settings or sign out | No |
+| **Which songs you played or skipped, and when**, until your server has it | App-private database; removed once it is sent, after 12 months, when you switch it off or sign out | Only to *your* server, and only if it runs the companion service described below and you let it |
 | Songs you play often (their audio, up to 1 GB) | App-private storage; removed the same way, or when other songs take their place | No |
 | Waves profiles, your edits to them and the tone volume | App-private file `binaural-profiles.json` | No |
 | Credentials for optional integrations (Lidarr, Bindery) | Encrypted, one Keystore key per service | Only as authentication to *your* service |
@@ -51,32 +52,49 @@ copied into a cloud backup.
 albums, to search, to stream audio and cover art, and to ask whether it runs the companion service
 described below. These carry your credentials because your server requires them.
 
-**Nitrosonic never reports what you played to the Subsonic server.** The Subsonic
-`scrobble`, `nowPlaying`, `savePlayQueue` and `createBookmark` endpoints exist for exactly that, and
-Nitrosonic does not call any of them.
+**Nitrosonic never reports what you played through the Subsonic protocol.** Its `scrobble`,
+`nowPlaying`, `savePlayQueue` and `createBookmark` endpoints exist for exactly that, and Nitrosonic does
+not call any of them. The one place that can learn what you played is the companion service described
+next, if your own server runs one, and you can switch that off.
 
 **To the companion service, only if your own server runs one:** a small service that whoever runs your
-server can put at the same address, so that a book goes on where you stopped on another device. If
-Nitrosonic finds it, it sends your place in each file of a book together with what that file is called
+server can put at the same address. It has two uses: a book goes on where you stopped on another device,
+and songs are suggested that go well together. If your server has no such service, none of what follows
+is sent.
+
+*For your books,* Nitrosonic sends your place in each file of a book together with what that file is called
 (album, artist, title, its number and its length), your bookmarks with their notes, and each book's speed
 and silence skipping, each with the time it was set. It also sends the name of your phone (as set in
 Android, or its model) with a random number for this installation, so that you can tell your devices
-apart. It signs in with the account you already use, without sending the password itself. Nothing about
-music is sent. Under Settings, "Books on all your devices", you can switch this off and delete everything
-the service holds about you. The copies it makes every night as a safeguard go two weeks later. If your
-server has no such service, all of this stays on your phone.
+apart. Under Settings, "Books on all your devices", you can switch this off.
 
-**Two things do go to your server, and only because you asked for them by tapping: your thumbs and
-your playlists.** When you thumb a track up or down, Nitrosonic saves that as a star rating on your
-server (`setRating`), and adds a thumbed-up track to a playlist called `promoted-<your username>`,
-creating it the first time. When you make, change or delete a playlist in the app, that happens to
-the playlist on your server (`createPlaylist`, `updatePlaylist`, `deletePlaylist`). That is the whole
-write list. A rating and a playlist belong to the account you signed in as, which is what makes your
-thumbs yours and not your household's — and it means your other Subsonic apps can see them too,
-which is the point of keeping them on the server rather than on this phone. None of the four sends a
-position, a timestamp, or what you are playing right now.
+*To suggest songs,* it sends the list of your music (title, artist, album and length), so that you are only
+ever offered songs you have. When it asks for suggestions, it sends which songs they should go with, for
+example those of the playlist you are looking at, and the songs you gave a thumb down. When you add or
+refuse a suggested song, it sends that answer. Under Settings, "Suggest similar songs", you can switch
+this off.
 
-Those paragraphs are **checked by the build**, not just written down here:
+*What you played,* so that the suggestions fit you better: for each song of your music, its title and
+artist, when it began, and whether you played or skipped it. Audiobooks are not included. The service
+keeps this for you alone, for 12 months, and then deletes it. Under Settings, "Remember what you play",
+you can switch it off; "Show what is kept" shows you what is there and deletes it.
+
+It signs in with the account you already use, without sending the password itself. Whoever runs your
+server can read what is stored on it. "Books on all your devices" also has a button that deletes
+everything the service holds about you, and switches all of this off. The copies the service makes every
+night as a safeguard are deleted two weeks later, so what you delete is gone from those after two weeks.
+
+**Two things do go to your server, and only because you asked for them by tapping: your thumbs and your
+playlists.** When you thumb a track up or down, Nitrosonic saves that as a star rating on your server
+(`setRating`), and adds a thumbed-up track to a playlist called `promoted-<your username>`, creating it
+the first time. When you make, change or delete a playlist in the app, that happens to the playlist on
+your server (`createPlaylist`, `updatePlaylist`, `deletePlaylist`). That is the whole list of what it
+writes through the Subsonic protocol. A rating and a playlist belong to the account you signed in as,
+which is what makes your thumbs yours and not your household's — and it means your other Subsonic apps
+can see them too, which is the point of keeping them on the server rather than on this phone. None of
+the four sends a position, a timestamp, or what you are playing right now.
+
+What this says about the Subsonic protocol is **checked by the build**, not just written down here:
 `core/network/src/test/kotlin/io/github/helios57/nitrosonic/network/LocalOnlyProgressTest.kt` asserts the exact set of
 operations the Subsonic client declares and the exact set of endpoints it can reach, split into
 reads and writes, so a fifth write — or any way at all to send a listening position — fails `check`

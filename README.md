@@ -176,9 +176,10 @@ step. See [`docs/PRIVACY.md`](docs/PRIVACY.md) and
 [`docs/PLAY-DATA-SAFETY.md`](docs/PLAY-DATA-SAFETY.md) — every claim in both is
 traceable to code, and a test names the traceability.
 
-**Book positions are local-only.** The Subsonic client declares no `scrobble`,
-`nowPlaying` or `savePlayQueue` endpoint; that absence is what makes the privacy
-claim checkable rather than promised.
+**Nothing you play is reported through the Subsonic protocol.** The client declares
+no `scrobble`, `nowPlaying` or `savePlayQueue` endpoint; that absence is what makes
+the claim checkable rather than promised. Book positions, and what you played, leave
+the phone only for a companion service on your own server, if it runs one.
 
 ## Licence
 

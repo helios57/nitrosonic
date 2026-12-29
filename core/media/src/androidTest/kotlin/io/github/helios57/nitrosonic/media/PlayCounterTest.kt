@@ -57,6 +57,9 @@ class PlayCounterTest {
   /** Main thread only: `played` a song, or `left` one that had been. */
   private val events = mutableListOf<String>()
 
+  /** Main thread only: which song, how long ago it began, and whether it was skipped. */
+  private val heard = mutableListOf<Triple<String, Long, Boolean>>()
+
   @Before
   fun setUp() {
     dir = File(context.cacheDir, "play-counter-test-${System.nanoTime()}")
@@ -68,7 +71,12 @@ class PlayCounterTest {
     }
     server.start()
     harness = player()
-    counter = PlayCounter(scope, { events += "played $it" }, { events += "left" })
+    counter = PlayCounter(
+      scope,
+      onPlayed = { events += "played $it" },
+      onLeft = { events += "left" },
+      onHeard = { song, sinceMs, skipped -> heard += Triple(song, sinceMs, skipped) },
+    )
     harness.onMain { counter.attach(harness.player) }
   }
 
@@ -106,6 +114,57 @@ class PlayCounterTest {
 
     harness.awaitPositionAtLeast(ENOUGH_MS * 2)
     assertThat(events()).containsExactly("played b")
+  }
+
+  @Test
+  fun aSongThatCountsSaysWhenItBegan() {
+    play(song("a"))
+    harness.awaitPositionAtLeast(ENOUGH_MS / 2)
+    harness.onMain { harness.player.pause() }
+    Thread.sleep(PAUSE_MS)
+    harness.onMain { harness.player.play() }
+    harness.await("the play") { heard.isNotEmpty() }
+
+    val (song, sinceMs, skipped) = harness.onMain { heard.single() }
+    assertThat(song).isEqualTo("a")
+    assertThat(skipped).isFalse
+    assertThat(sinceMs).describedAs("the pause belongs to it").isGreaterThan(ENOUGH_MS + PAUSE_MS - 200)
+  }
+
+  @Test
+  fun aSongThatWaitedPausedBeganWhenItWasStarted() {
+    harness.onMain {
+      harness.player.setMediaItems(listOf(song("a")))
+      harness.player.prepare()
+    }
+    Thread.sleep(PAUSE_MS)
+    harness.onMain { harness.player.play() }
+    harness.await("the play") { heard.isNotEmpty() }
+    assertThat(harness.onMain { heard.single().second }).isLessThan(ENOUGH_MS + PAUSE_MS / 2)
+  }
+
+  @Test
+  fun leavingASongEarlyIsASkipAndGoingBackIsNot() {
+    play(song("a"), song("b"), song("c"))
+    harness.awaitPositionAtLeast(PlayCountPolicy.SKIP_FROM_MS + 200)
+    harness.onMain { harness.player.seekToNextMediaItem() }
+    harness.await("the skip") { heard.map { it.first to it.third } == listOf("a" to true) }
+
+    harness.awaitPositionAtLeast(PlayCountPolicy.SKIP_FROM_MS + 200)
+    harness.onMain { harness.player.seekTo(0, 0) }
+    harness.awaitPositionAtLeast(200)
+    assertThat(harness.onMain { heard.size }).describedAs("back to the song before").isEqualTo(1)
+  }
+
+  @Test
+  fun lookingForASongAndStartingSomethingElseAreNoSkips() {
+    play(song("a"), song("b"), song("c"))
+    harness.awaitPositionAtLeast(100)
+    harness.onMain { harness.player.seekToNextMediaItem() }
+    harness.awaitPositionAtLeast(PlayCountPolicy.SKIP_FROM_MS + 200)
+    play(song("other"))
+    harness.awaitPositionAtLeast(200)
+    assertThat(harness.onMain { heard.toList() }).isEmpty()
   }
 
   @Test
@@ -254,6 +313,7 @@ class PlayCounterTest {
     const val CLAIMED_MS = 6_000L
     const val ENOUGH_MS = CLAIMED_MS / 2
     const val SILENCE_MS = 20_000L
+    const val PAUSE_MS = 1_500L
     const val SAMPLE_RATE_HZ = 8_000
 
     /** 16-bit mono PCM; a new buffer is all zeroes, which is the silence. */

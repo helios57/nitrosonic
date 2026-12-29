@@ -24,7 +24,7 @@ dependency in the project. The version catalogue declares 51 libraries and none 
 this is checkable in `gradle/libs.versions.toml` and worth re-checking whenever a dependency is
 added.
 
-**No listening history leaves the device.** The Subsonic protocol offers `scrobble`, `nowPlaying`,
+**No listening history goes through the Subsonic protocol.** It offers `scrobble`, `nowPlaying`,
 `savePlayQueue` and `createBookmark`. Nitrosonic declares none of them. The endpoints it declares are
 the reads `ping`, `search3`, `getMusicFolders`, `getAlbumList2`, `getAlbum`, `getPlaylist`,
 `getPlaylists`, `getLyricsBySongId`, `getRandomSongs`, `getScanStatus` and `getOpenSubsonicExtensions`, plus stream and
@@ -46,6 +46,14 @@ table. Only if a companion service answers at the address of the server the user
 installation number. `CompanionClient` builds its address from the server's and follows no redirect. The
 destination is a server the user operates, not the developer and not a third party the developer chose,
 so this is not collection or sharing. `PlacesSection` switches it off and deletes it.
+
+**The music a user has and what they played go to the user's own server or nowhere, too.** Only if a
+companion service that suggests songs answers there does `:core:companion` send it the list of the music
+(title, artist, album, length), the songs suggestions are wanted for, the answers to them, and, by
+`PlayHistory`, which songs were played or skipped, and when. The service deletes the last after 12 months.
+`SuggestionsSection` switches both off, and shows and deletes the history. The destination is the same
+server the user operates, so the answer above stays the same; **whether Play sees it that way is for the
+account holder to judge when submitting the form**.
 
 **Credentials are encrypted at rest.** Server and integration passwords are sealed with a key held
 in the AndroidKeystore, one key per service, and the credential types carry a redacting `toString()`

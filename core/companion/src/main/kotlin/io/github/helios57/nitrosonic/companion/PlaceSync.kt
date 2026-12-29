@@ -44,6 +44,7 @@ class PlaceSync @Inject internal constructor(
   private val places: BookPlaces,
   private val clock: Clock,
   private val session: CompanionSession,
+  private val history: PlayHistory,
 ) {
 
   private val dao get() = database.companionDao()
@@ -75,16 +76,19 @@ class PlaceSync @Inject internal constructor(
   /** Removes everything of this person from the companion and stops sending. What is on this phone stays. */
   suspend fun deleteFromCompanion(): SyncOutcome = lock.withLock {
     val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
-    session.attempt { client ->
-      session.authorised(client, login) { client.deleteEverything(it) }
-      session.forgetKey()
-      database.withTransaction {
-        dao.clearAgreed()
-        dao.clearOffers()
-        dao.untellAllSongs()
-        listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST, Accounts.SONGS).forEach { dao.clearState(it) }
-        listOf(Accounts.OFF, Accounts.NO_SUGGESTIONS).forEach { dao.setState(CompanionStateEntity(it, "1")) }
-      }
+    history.whileQuiet { session.attempt { client -> deleteFrom(client, login) } }
+  }
+
+  private suspend fun deleteFrom(client: CompanionClient, login: SubsonicCredentials) {
+    session.authorised(client, login) { client.deleteEverything(it) }
+    session.forgetKey()
+    database.withTransaction {
+      dao.clearAgreed()
+      dao.clearOffers()
+      dao.untellAllSongs()
+      dao.clearHeard()
+      listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST, Accounts.SONGS).forEach { dao.clearState(it) }
+      listOf(Accounts.OFF, Accounts.NO_SUGGESTIONS, Accounts.NO_HISTORY).forEach { dao.setState(CompanionStateEntity(it, Accounts.YES)) }
     }
   }
 

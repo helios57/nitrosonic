@@ -133,6 +133,9 @@ class Suggestions @Inject internal constructor(
     if (outcome != SyncOutcome.DONE) throw IOException("The answer was not taken: $outcome")
   }
 
+  /** Whether the companion was told about the songs of [login], and suggestions are switched on. */
+  internal suspend fun areKnownFor(login: SubsonicCredentials) = mayAsk(login) && told()?.isFor(login) == true
+
   suspend fun setEnabled(enabled: Boolean) =
     dao.setState(CompanionStateEntity(Accounts.NO_SUGGESTIONS, if (enabled) Accounts.NO else Accounts.YES))
 

@@ -90,6 +90,7 @@ class NitroPlaybackService : MediaLibraryService() {
 
   @Inject lateinit var listeningSettings: ListeningSettings
   @Inject lateinit var similarSongs: SimilarSongs
+  @Inject lateinit var heardSongs: HeardSongs
 
   /**
    * The in-memory `media_progress` view the resume policy answers from.
@@ -317,7 +318,7 @@ class NitroPlaybackService : MediaLibraryService() {
     val keeper = QueueKeeper(queueStore, queueRepository::songFor, serviceScope)
       .also { queueKeeper = it }
     keeper.attach(player)
-    val counter = PlayCounter(serviceScope, offlineDownloads::recordPlay, offlineDownloads::resume)
+    val counter = PlayCounter(serviceScope, offlineDownloads::recordPlay, offlineDownloads::resume, heardSongs::heard)
       .also { playCounter = it }
     counter.attach(player)
     val continuer = QueueContinuer(serviceScope, similarSongs) { queueRepository.mediaItems(PlaybackQueue.of(it)) }

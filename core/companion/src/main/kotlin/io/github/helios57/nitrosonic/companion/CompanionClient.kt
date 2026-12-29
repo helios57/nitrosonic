@@ -90,6 +90,13 @@ internal data class SuggestResponse(val state: String? = null, val ready: Boolea
 @Serializable
 internal data class AnswerRequest(val list: String, val song: String, val yes: Boolean?, val title: String, val artist: String)
 
+/** @param at when it began. */
+@Serializable internal data class Play(val song: String, val at: Long, val skipped: Boolean = false, val title: String = "", val artist: String = "")
+
+@Serializable internal data class PlaysRequest(val now: Long, val plays: List<Play>)
+
+@Serializable internal data class HistoryResponse(val plays: Int = 0, val since: Long? = null, val latest: List<Play> = emptyList())
+
 @Serializable private data class Info(val service: String = "", val api: Int = 0)
 
 /** The companion answered, and the answer was no. */
@@ -128,6 +135,16 @@ internal class CompanionClient(serverUrl: String, private val http: OkHttpClient
 
   suspend fun answer(key: String, request: AnswerRequest) {
     call("POST", "answer", key, body(json.encodeToString(request)))
+  }
+
+  suspend fun plays(key: String, request: PlaysRequest) {
+    call("POST", "plays", key, body(json.encodeToString(request)))
+  }
+
+  suspend fun history(key: String): HistoryResponse = decode(call("GET", "me/history", key))
+
+  suspend fun deleteHistory(key: String) {
+    call("DELETE", "me/history", key)
   }
 
   suspend fun logout(key: String) {

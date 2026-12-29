@@ -128,6 +128,9 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
 
     /** [YES] for neither suggestions nor what they need, [NO] once they were switched on again. */
     const val NO_SUGGESTIONS = "no suggestions"
+
+    /** The same for what was played. */
+    const val NO_HISTORY = "no history"
     const val YES = "1"
     const val NO = "0"
 
@@ -139,7 +142,7 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
 
     /** Android cannot read a row of more than two megabytes. */
     private const val PART_CHARS = 250_000
-    private val PERSONAL = setOf(EPOCH, SINCE, OFF, LAST, NO_SUGGESTIONS)
+    private val PERSONAL = setOf(EPOCH, SINCE, OFF, LAST, NO_SUGGESTIONS, NO_HISTORY)
 
     /** Names mean the same person however they are written: the music server does not tell them apart either. */
     fun accountOf(user: String) = user.trim().lowercase()

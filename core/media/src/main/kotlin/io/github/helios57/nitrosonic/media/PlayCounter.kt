@@ -24,6 +24,10 @@ object PlayCountPolicy {
   fun enoughMs(durationMs: Long?): Long =
     if (durationMs == null || durationMs <= 0) ENOUGH_MS else minOf(durationMs / 2, ENOUGH_MS)
 
+  /** Heard for this long and then left: it was not wanted now. Less is looking for a song, more is hearing one. */
+  const val SKIP_FROM_MS = 2_000L
+  const val SKIP_UNTIL_MS = 30_000L
+
   /** Whether moving to [positionMs] inside a song that already counted begins another play of it. */
   fun isAnotherPlay(positionMs: Long): Boolean = positionMs < RESTART_MS
 }
@@ -34,7 +38,8 @@ object PlayCountPolicy {
  * It measures time spent playing and never the position, so skipping through a song, or dragging
  * the bar to its end, adds up to nothing. [onPlayed] is called once per play, the moment enough was
  * heard; [onLeft] once that song is over or left behind, which is when all of it that will be in
- * the streaming cache is there. Everything runs on [scope], which must be the player's own (main)
+ * the streaming cache is there. [onHeard] is called with every play too, and with every song that was
+ * left early for the next one; it says how long ago the song began. Everything runs on [scope], which must be the player's own (main)
  * thread.
  */
 @OptIn(UnstableApi::class)
@@ -42,11 +47,14 @@ class PlayCounter(
   private val scope: CoroutineScope,
   private val onPlayed: (songId: String) -> Unit,
   private val onLeft: () -> Unit,
+  private val onHeard: (songId: String, sinceMs: Long, skipped: Boolean) -> Unit,
 ) {
   private var player: Player? = null
 
   /** The song being timed; null for an audiobook, which has its own progress and is never counted. */
   private var songId: String? = null
+  private var beganMs = 0L
+  private var songBefore: String? = null
   private var enoughMs = 0L
   private var heardMs = 0L
   private var playingSinceMs: Long? = null
@@ -58,7 +66,9 @@ class PlayCounter(
       // The same song put in its own place: a transcode re-issued to seek in it (`NitroPlayer`), or a
       // queue started again on the song that is playing.
       val replaced = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
-      if (replaced && mediaItem?.mediaId == songId) moved() else begin(mediaItem)
+      if (replaced && mediaItem?.mediaId == songId) return moved()
+      if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) left(mediaItem?.mediaId)
+      begin(mediaItem)
     }
 
     override fun onPositionDiscontinuity(
@@ -91,6 +101,15 @@ class PlayCounter(
     player = null
   }
 
+  /** Somebody chose [next] while a song played. Going back to the one before says nothing about this one. */
+  private fun left(next: String?) {
+    val song = songId ?: return
+    val now = SystemClock.elapsedRealtime()
+    val heard = heardMs + (playingSinceMs?.let { now - it } ?: 0)
+    if (counted || next == song || next == songBefore || heard !in PlayCountPolicy.SKIP_FROM_MS..PlayCountPolicy.SKIP_UNTIL_MS) return
+    onHeard(song, now - beganMs, true)
+  }
+
   private fun moved() {
     val current = player ?: return
     if (counted && PlayCountPolicy.isAnotherPlay(current.currentPosition)) begin(current.currentMediaItem)
@@ -99,6 +118,8 @@ class PlayCounter(
   private fun begin(item: MediaItem?) {
     if (counted) onLeft()
     val metadata = item?.mediaMetadata
+    songBefore = songId
+    beganMs = SystemClock.elapsedRealtime()
     songId = item?.mediaId?.takeIf { metadata?.mediaType == MediaMetadata.MEDIA_TYPE_MUSIC }
     enoughMs = PlayCountPolicy.enoughMs(metadata?.durationMs)
     heardMs = 0
@@ -112,12 +133,15 @@ class PlayCounter(
     val now = SystemClock.elapsedRealtime()
     playingSinceMs?.let { heardMs += now - it }
     playingSinceMs = now.takeIf { playing }
+    // A queue may stand here paused since yesterday.
+    if (playing && heardMs == 0L) beganMs = now
     val song = songId
     if (!playing || counted || song == null) return
     due = scope.launch {
       delay(enoughMs - heardMs)
       counted = true
       onPlayed(song)
+      onHeard(song, SystemClock.elapsedRealtime() - beganMs, false)
     }
   }
 }
