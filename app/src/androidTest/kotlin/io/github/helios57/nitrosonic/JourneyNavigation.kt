@@ -59,6 +59,7 @@ internal fun ComposeTestRule.reachLibraryScreen(
   serverUrl: String = SERVER_URL,
   username: String = USERNAME,
   password: String = PASSWORD,
+  firstAlbum: String = MUSIC_ALBUM,
 ) {
   // Named, not bare. A missing `adb reverse tcp:4533 tcp:4533` is a *silent* connect timeout --
   // spike S1's finding -- so this is the wait that expires when the container is unreachable, and
@@ -129,7 +130,7 @@ internal fun ComposeTestRule.reachLibraryScreen(
   // list. A caller that reads "there are Open buttons" in that window clicks a book. The seeded
   // music album is in the emission after it, and only in that one.
   waitUntil("the music library's own albums to be the list on screen", JOURNEY_TIMEOUT_MILLIS) {
-    onAllNodesWithText(MUSIC_ALBUM).notTheMiniPlayer().fetchSemanticsNodes().isNotEmpty()
+    onAllNodesWithText(firstAlbum).notTheMiniPlayer().fetchSemanticsNodes().isNotEmpty()
   }
 }
 
