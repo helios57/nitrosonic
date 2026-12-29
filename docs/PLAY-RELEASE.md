@@ -455,6 +455,11 @@ and that review stayed as it was.
 Published 13:42, reported by the session that uploads. 400 was still in production review and that review stayed as it was.
 Before a production release with the companion part, confirm the data safety form against `PLAY-DATA-SAFETY.md`.
 
+### 400 became public and 403 went to production review, 2026-12-28
+
+`400 (0.4.0)` passed its review and became public on Google Play. `403 (0.4.3)` was sent for production review the same
+day at 20:57, after the owner's direct yes.
+
 ### The two channels really are one certificate — measured 2026-09-08
 
 The argument for replacing Google's generated app signing key was that a GitHub-released APK and a

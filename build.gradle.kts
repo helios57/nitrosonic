@@ -1953,6 +1953,18 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
   // class that carries a floor, re-measure the floor's comment in the same task. It is one report
   // read, and it is the only thing standing between this table and a gate nobody can trust.
   ":core:media" to listOf(
+    // What was played or skipped, and a queue that goes on by itself: `PlayCounter` 46/46 and `QueueContinuer` 44/46
+    // from this module's own device suite, 2026-12-29. With its data moved aside both fall below the floor.
+    CoverageFloor(
+      counter = "LINE",
+      element = "CLASS",
+      minimum = BigDecimal("0.90"),
+      includes = listOf(
+        "io.github.helios57.nitrosonic.media.PlayCounter",
+        "io.github.helios57.nitrosonic.media.QueueContinuer",
+      ),
+      requiresInstrumentedData = true,
+    ),
     // 8/8 and 6/6 on the JVM tier, 2026-12-22.
     CoverageFloor(
       counter = "BRANCH",
@@ -4465,6 +4477,16 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
         "io.github.helios57.nitrosonic.library.PlaylistsViewModel",
       ),
     ),
+    // The two that ask for suggestions, on the JVM tier. LINE: their branches are mostly the compiler's.
+    CoverageFloor(
+      counter = "LINE",
+      element = "CLASS",
+      minimum = BigDecimal("0.90"),
+      includes = listOf(
+        "io.github.helios57.nitrosonic.library.SimilarSongsViewModel",
+        "io.github.helios57.nitrosonic.library.PlaylistSuggestionsViewModel",
+      ),
+    ),
     // ---- The browse screens' own Composable file-classes, which only a device can reach. ----
     //
     // LINE, not BRANCH, per this table's own doc: `LibraryScreenKt` measures 215/362 = 0.5939
@@ -4545,6 +4567,9 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
         "io.github.helios57.nitrosonic.library.SongRowKt",
         "io.github.helios57.nitrosonic.library.LibraryChipsKt",
         "io.github.helios57.nitrosonic.library.LibrarySelectionFilter",
+        // 68/68 and 29/31, 2026-12-29.
+        "io.github.helios57.nitrosonic.library.PlaylistSuggestionsAreaKt",
+        "io.github.helios57.nitrosonic.library.SimilarSongsKt",
       ),
       requiresInstrumentedData = true,
     ),
@@ -4650,8 +4675,12 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
         "io.github.helios57.nitrosonic.library.AlbumRowKt*",
         "io.github.helios57.nitrosonic.library.SongRowKt*",
         "io.github.helios57.nitrosonic.library.CoverArtKt*",
+        "io.github.helios57.nitrosonic.library.PlaylistSuggestionsAreaKt*",
+        "io.github.helios57.nitrosonic.library.SimilarSongsKt*",
       ),
       excludes = listOf(
+        "io.github.helios57.nitrosonic.library.PlaylistSuggestionsAreaKt",
+        "io.github.helios57.nitrosonic.library.SimilarSongsKt",
         "io.github.helios57.nitrosonic.library.LibraryScreenKt",
         "io.github.helios57.nitrosonic.library.FolderScreenKt",
         "io.github.helios57.nitrosonic.library.AlbumScreenKt",
@@ -4751,6 +4780,20 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
         "io.github.helios57.nitrosonic.companion.PlaceSync",
         "io.github.helios57.nitrosonic.companion.CompanionClient",
         "io.github.helios57.nitrosonic.companion.Accounts",
+      ),
+      requiresInstrumentedData = true,
+    ),
+    // `Suggestions` 73/74, `PlayHistory` 41/42, `CompanionSession` 67/70 and `CompanionSettings` 12/12 from this
+    // module's own device suite, 2026-12-29. With its data moved aside all four fall below the floor.
+    CoverageFloor(
+      counter = "LINE",
+      element = "CLASS",
+      minimum = BigDecimal("0.90"),
+      includes = listOf(
+        "io.github.helios57.nitrosonic.companion.Suggestions",
+        "io.github.helios57.nitrosonic.companion.PlayHistory",
+        "io.github.helios57.nitrosonic.companion.CompanionSession",
+        "io.github.helios57.nitrosonic.companion.CompanionSettings",
       ),
       requiresInstrumentedData = true,
     ),
@@ -5600,6 +5643,7 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
       minimum = BigDecimal("0.90"),
       includes = listOf(
         "io.github.helios57.nitrosonic.settings.SettingsScreenKt",
+        "io.github.helios57.nitrosonic.settings.SuggestionsSectionKt",
         "io.github.helios57.nitrosonic.settings.SectionPartsKt",
       ),
       requiresInstrumentedData = true,
