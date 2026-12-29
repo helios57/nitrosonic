@@ -6,6 +6,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,6 +27,7 @@ class PlaylistSuggestionsViewModelTest {
   private val inList = listOf(song("a"), song("b"))
 
   private inner class FakeSource : PlaylistSuggestionSource {
+    override val available = flowOf(true)
     val done = mutableListOf<String>()
     var found: SongSuggestionsFound? =
       SongSuggestionsFound(listOf("x", "y", "z").map { SongSuggestion(song(it), listOf("b", "a")) }, ready = true)

@@ -11,6 +11,7 @@ import io.github.helios57.nitrosonic.ui.navigation.FolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.LibraryRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlaylistFolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlaylistRoute
+import io.github.helios57.nitrosonic.ui.navigation.SimilarSongsRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlaylistsRoute
 import io.github.helios57.nitrosonic.ui.navigation.WaveEditorRoute
 import io.github.helios57.nitrosonic.ui.navigation.WavesRoute
@@ -40,7 +41,7 @@ enum class TopLevelDestination(
 
   /** Whether [key] is this section -- its own key, or a detail screen belonging to it. */
   internal fun owns(key: NavKey): Boolean = when (this) {
-    Albums -> key == LibraryRoute || key is AlbumRoute || key is ArtistRoute
+    Albums -> key == LibraryRoute || key is AlbumRoute || key is ArtistRoute || key is SimilarSongsRoute
     Folders -> key is FolderRoute
     Playlists -> key == PlaylistsRoute || key is PlaylistFolderRoute || key is PlaylistRoute
     Books -> key == BookshelfRoute || key is BookRoute

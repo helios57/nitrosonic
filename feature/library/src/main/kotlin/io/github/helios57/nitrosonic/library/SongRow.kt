@@ -139,7 +139,10 @@ internal fun SongRow(
         )
       }
     }
-    if (menu.isNotEmpty()) SongMenuButton(items = menu)
+    val moreLikeThis = LocalMoreLikeThis.current
+    if (menu.isNotEmpty()) {
+      SongMenuButton(items = menu + listOfNotNull(moreLikeThis?.let { SongMenuItem(MORE_LIKE_THIS_LABEL) { it(song) } }))
+    }
   }
 }
 

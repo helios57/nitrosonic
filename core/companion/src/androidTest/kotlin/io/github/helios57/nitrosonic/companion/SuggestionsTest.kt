@@ -18,6 +18,7 @@ import java.io.IOException
 import java.time.Clock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
@@ -116,6 +117,39 @@ class SuggestionsTest {
     library(1, song("a", 1), song("b", 1))
     assertThat(suggested("a")).containsExactly("b")
     assertThat(fake.parts.last().base).isNull()
+  }
+
+  @Test
+  fun whatIsAlreadyInTheQueueIsNotSuggested(): Unit = runBlocking {
+    val songs = suggestions.suggest(listOf("a"), null, leaveOut = listOf("b", "c"))!!.songs
+    assertThat(songs.map { it.song.id }).containsExactly("d")
+    assertThat(fake.questions.last().leaveOut).containsExactlyInAnyOrder("b", "c")
+  }
+
+  @Test
+  fun theSettingsKnowOfItOnceTheCompanionWasToldAndNotBefore(): Unit = runBlocking {
+    val settings = CompanionSettings(db.companionDao())
+    assertThat(settings.suggestions.first()).isNull()
+    suggestions.prepare()
+    assertThat(settings.suggestions.first()).isTrue
+    assertThat(fake.songs("admin")).hasSize(4)
+
+    suggestions.setEnabled(false)
+    assertThat(settings.suggestions.first()).isFalse
+    suggestions.setEnabled(true)
+    assertThat(settings.suggestions.first()).isTrue
+
+    suggestions.prepare()
+    assertThat(fake.parts).describedAs("told once").hasSize(1)
+  }
+
+  @Test
+  fun aServerWithoutSuggestionsDoesNotInheritThoseOfTheLastOne(): Unit = runBlocking {
+    suggestions.prepare()
+    credentials.save(SubsonicCredentials("http://127.0.0.1:9", "admin", "testpass"))
+    suggestions.prepare()
+    assertThat(CompanionSettings(db.companionDao()).suggestions.first()).isNull()
+    assertThat(db.companionDao().toldSongs()).isEmpty()
   }
 
   @Test

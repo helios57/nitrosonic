@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Singleton
 class CompanionTriggers @Inject constructor(
   private val sync: PlaceSync,
+  private val suggestions: Suggestions,
   private val places: BookPlaces,
   private val credentials: CredentialStore,
   private val dao: CompanionDao,
@@ -46,7 +47,12 @@ class CompanionTriggers @Inject constructor(
   }
 
   fun start(application: Application) {
-    scope.launch { for (request in asked) _outcome.value = attempt() }
+    scope.launch {
+      for (request in asked) {
+        _outcome.value = attempt()
+        guarded { suggestions.prepare() }
+      }
+    }
 
     scope.launch {
       credentials.credentials.distinctUntilChanged().collect { login ->

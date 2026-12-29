@@ -2,6 +2,7 @@ package io.github.helios57.nitrosonic.database
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -18,8 +19,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * How this listener likes to hear books, whichever book it is. A book's own speed is the book's and
- * lives in `book_settings`.
+ * How this listener likes to listen, whatever it is. A book's own speed is the book's and lives in
+ * `book_settings`.
  *
  * A file of its own, for the reason [CastPreferences] gives. Not cleared on sign-out: nothing here
  * comes from a server or names anything on one.
@@ -36,6 +37,13 @@ class ListeningSettings @Inject constructor(
 
   val shelfSort: Flow<ShelfSort> = stored.map(::readShelfSort).distinctUntilChanged()
 
+  /** Whether similar songs follow when a queue of music ends. Only where there is somebody who knows some. */
+  val goesOn: Flow<Boolean> = stored.map { it[GOES_ON] ?: false }.distinctUntilChanged()
+
+  suspend fun setGoesOn(goesOn: Boolean) {
+    dataStore.edit { it[GOES_ON] = goesOn }
+  }
+
   suspend fun setSkipLengths(lengths: SkipLengths) {
     dataStore.edit { preferences ->
       preferences[SKIP_BACK_SECONDS] = lengths.backSeconds
@@ -50,6 +58,7 @@ class ListeningSettings @Inject constructor(
   companion object {
     internal val SKIP_BACK_SECONDS = intPreferencesKey("skip_back_seconds")
     internal val SKIP_FORWARD_SECONDS = intPreferencesKey("skip_forward_seconds")
+    private val GOES_ON = booleanPreferencesKey("goes_on")
     internal val SHELF_SORT = stringPreferencesKey("shelf_sort")
 
     internal fun readSkipLengths(preferences: Preferences) = SkipLengths(

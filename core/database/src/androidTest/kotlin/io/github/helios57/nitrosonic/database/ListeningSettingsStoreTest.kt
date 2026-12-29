@@ -30,6 +30,9 @@ class ListeningSettingsStoreTest {
 
     settings.setSkipLengths(SkipLengths(backSeconds = 10, forwardSeconds = 45))
     settings.setShelfSort(ShelfSort.TITLE)
+    assertThat(settings.goesOn.first()).describedAs("off until it is asked for").isFalse
+    settings.setGoesOn(true)
+    assertThat(settings.goesOn.first()).isTrue
 
     assertThat(settings.skipLengths.first()).isEqualTo(SkipLengths(10, 45))
     assertThat(settings.shelfSort.first()).isEqualTo(ShelfSort.TITLE)

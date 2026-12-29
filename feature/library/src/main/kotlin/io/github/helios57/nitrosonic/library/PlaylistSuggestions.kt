@@ -2,6 +2,7 @@ package io.github.helios57.nitrosonic.library
 
 import io.github.helios57.nitrosonic.model.Playlist
 import io.github.helios57.nitrosonic.model.Song
+import kotlinx.coroutines.flow.Flow
 
 /** Which way suggestions should lean. */
 enum class SuggestionDirection { CALMER, LIVELIER }
@@ -14,6 +15,9 @@ data class SongSuggestionsFound(val songs: List<SongSuggestion>, val ready: Bool
 
 /** Songs that go with others. Nothing here says where they come from: `:app` binds it. */
 interface SongSuggestions {
+
+  /** Whether there is anybody to ask. */
+  val available: Flow<Boolean>
 
   /** Null when there is nobody to ask, and then nothing about suggestions is shown. Throws when there is and it failed. */
   suspend fun suggest(seeds: List<String>, list: String?, direction: SuggestionDirection?, count: Int): SongSuggestionsFound?

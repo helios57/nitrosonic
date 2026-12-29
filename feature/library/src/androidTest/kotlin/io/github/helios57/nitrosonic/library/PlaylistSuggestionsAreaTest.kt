@@ -20,6 +20,7 @@ import io.github.helios57.nitrosonic.model.Playlist
 import io.github.helios57.nitrosonic.model.Song
 import java.util.Collections
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +105,8 @@ class PlaylistSuggestionsAreaTest {
   }
 
   private inner class Companion : PlaylistSuggestionSource {
+    override val available = flowOf(true)
+
     override suspend fun suggest(seeds: List<String>, list: String?, direction: SuggestionDirection?, count: Int): SongSuggestionsFound {
       done += "suggest $seeds $list $direction"
       return SongSuggestionsFound(listOf("x", "y").map { SongSuggestion(song(it), seeds) }, ready = true)
@@ -171,6 +174,7 @@ class PlaylistSuggestionsAreaTest {
 
 /** Nobody to ask, which is what most people have. */
 internal object NoSuggestions : PlaylistSuggestionSource {
+  override val available = flowOf(false)
   override suspend fun suggest(seeds: List<String>, list: String?, direction: SuggestionDirection?, count: Int): SongSuggestionsFound? = null
   override suspend fun answer(list: String, song: Song, yes: Boolean?) = error("not asked here")
   override suspend fun add(playlist: Playlist, song: Song) = error("not asked here")

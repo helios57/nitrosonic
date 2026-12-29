@@ -89,6 +89,7 @@ class NitroPlaybackService : MediaLibraryService() {
   @Inject lateinit var bookPlaces: BookPlaces
 
   @Inject lateinit var listeningSettings: ListeningSettings
+  @Inject lateinit var similarSongs: SimilarSongs
 
   /**
    * The in-memory `media_progress` view the resume policy answers from.
@@ -128,6 +129,7 @@ class NitroPlaybackService : MediaLibraryService() {
   @Inject lateinit var offlineDownloads: OfflineDownloads
 
   private var playCounter: PlayCounter? = null
+  private var queueContinuer: QueueContinuer? = null
 
   /**
    * Which `Player` this session drives. **The seam the whole cast feature hangs from.**
@@ -318,6 +320,9 @@ class NitroPlaybackService : MediaLibraryService() {
     val counter = PlayCounter(serviceScope, offlineDownloads::recordPlay, offlineDownloads::resume)
       .also { playCounter = it }
     counter.attach(player)
+    val continuer = QueueContinuer(serviceScope, similarSongs) { queueRepository.mediaItems(PlaybackQueue.of(it)) }
+      .also { queueContinuer = it }
+    continuer.attach(player)
     restoreQueue(player, keeper)
     // The session follows the switch, and so does the sleep timer. Everything player-bound that is
     // broken by being left behind is re-pointed here.
@@ -342,6 +347,7 @@ class NitroPlaybackService : MediaLibraryService() {
         session?.let { if (it.player !== active) it.player = active }
         keeper.attach(active)
         counter.attach(active)
+        continuer.attach(active)
         bookPlaces.attach(active)
         sleepTimer.attach(active, serviceScope)
       }
@@ -502,6 +508,8 @@ class NitroPlaybackService : MediaLibraryService() {
     speedController = null
     playCounter?.stop()
     playCounter = null
+    queueContinuer?.stop()
+    queueContinuer = null
     // `detach()`, and **not** anything that reaches the singleton's own state: `SleepTimerController`
     // is a `@Singleton` that outlives this service, so the rule `NitrosonicLibraryCallback` was written
     // in blood is in force here too. What `detach` gives up is exactly what this service lent --

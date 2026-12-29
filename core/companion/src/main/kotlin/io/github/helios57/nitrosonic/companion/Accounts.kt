@@ -126,8 +126,10 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     const val LAST = "last"
     const val INSTALL = "install"
 
-    /** Neither suggestions nor what they need. */
+    /** [YES] for neither suggestions nor what they need, [NO] once they were switched on again. */
     const val NO_SUGGESTIONS = "no suggestions"
+    const val YES = "1"
+    const val NO = "0"
 
     /** Whose list of songs the companion was told, at which address, and the state it gave that. */
     const val SONGS = "songs"

@@ -45,11 +45,15 @@ import io.github.helios57.nitrosonic.library.AlbumScreen
 import io.github.helios57.nitrosonic.library.ArtistScreen
 import io.github.helios57.nitrosonic.library.FolderScreen
 import io.github.helios57.nitrosonic.library.LibraryScreen
+import io.github.helios57.nitrosonic.library.LocalMoreLikeThis
 import io.github.helios57.nitrosonic.library.PlaylistEditDialogs
 import io.github.helios57.nitrosonic.library.PlaylistEditViewModel
 import io.github.helios57.nitrosonic.library.PlaylistScreen
 import io.github.helios57.nitrosonic.library.PlaylistsScreen
+import io.github.helios57.nitrosonic.library.SimilarSongsScreen
+import io.github.helios57.nitrosonic.library.SimilarSongsViewModel
 import io.github.helios57.nitrosonic.library.folderTitle
+import io.github.helios57.nitrosonic.model.Song
 import io.github.helios57.nitrosonic.player.MiniPlayer
 import io.github.helios57.nitrosonic.player.PlayerScreen
 import io.github.helios57.nitrosonic.player.QUEUE_UNDO_LABEL
@@ -74,6 +78,7 @@ import io.github.helios57.nitrosonic.ui.navigation.LibraryRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlayerRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlaylistFolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.PlaylistRoute
+import io.github.helios57.nitrosonic.ui.navigation.SimilarSongsRoute
 import io.github.helios57.nitrosonic.ui.navigation.WaveEditorRoute
 import io.github.helios57.nitrosonic.ui.navigation.WavesRoute
 import io.github.helios57.nitrosonic.ui.navigation.leave
@@ -253,6 +258,10 @@ private fun NitrosonicNavigation(
   // One for all screens, for the reason the queue's messages are hosted here: a song is added to a
   // playlist from five of them, and there is one sheet.
   val playlistEditor: PlaylistEditViewModel = hiltViewModel()
+  val similarSongs: SimilarSongsViewModel = hiltViewModel()
+  val canAskForSimilar by similarSongs.available.collectAsStateWithLifecycle()
+  val moreLikeThis: ((Song) -> Unit)? =
+    if (canAskForSimilar) { song -> backStack.open(SimilarSongsRoute(song.id, song.title)) } else null
   LaunchedEffect(playlistEditor) {
     playlistEditor.messages.collectLatest { message ->
       snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
@@ -368,186 +377,198 @@ private fun NitrosonicNavigation(
       }
     },
   ) { padding ->
-    NavDisplay(
-      backStack = backStack,
-      onBack = { backStack.removeLastOrNull() },
-      modifier = Modifier.padding(padding),
-      entryProvider = entryProvider {
-        entry<SetupRoute> {
-          SetupScreen(
-            onSetupComplete = {
-              // Replace rather than push: going "back" into setup after finishing it would offer
-              // to re-enter credentials the app already has.
-              backStack.clear()
-              backStack.open(LibraryRoute)
-            },
-          )
-        }
-        entry<LibraryRoute> {
-          LibraryScreen(
-            onAlbumClick = { albumId -> backStack.open(AlbumRoute(albumId)) },
-            onOpenPlayer = { openPlayer() },
-            onOpenArtist = { library, artist -> backStack.open(ArtistRoute(library, artist)) },
-            onAddToPlaylist = playlistEditor::askWhere,
-            onBookClick = { bookId -> backStack.open(BookRoute(bookId)) },
-          )
-        }
-        // `route.albumId`, not the brief's parameterless `AlbumScreen()`: Task 9's own fix round
-        // established that Navigation 3 populates no `SavedStateHandle` argument for a `NavKey`'s
-        // properties, so the key's id is passed as an ordinary parameter. See `AlbumScreen`'s doc.
-        entry<AlbumRoute> { route ->
-          AlbumScreen(
-            albumId = route.albumId,
-            onBack = { backStack.leave(route) },
-            onOpenPlayer = { openPlayer() },
-            onOpenArtist = { library, artist -> backStack.open(ArtistRoute(library, artist)) },
-            onAddToPlaylist = playlistEditor::askWhere,
-          )
-        }
-        entry<ArtistRoute> { route ->
-          ArtistScreen(
-            libraryId = route.libraryId,
-            artistId = route.artistId,
-            onBack = { backStack.leave(route) },
-            onOpenAlbum = { backStack.open(AlbumRoute(it)) },
-            onOpenBook = { backStack.open(BookRoute(it)) },
-            onOpenPlayer = { openPlayer() },
-            onAddToPlaylist = playlistEditor::askWhere,
-          )
-        }
-        entry<PlayerRoute> {
-          PlayerScreen(
-            onBack = { backStack.leave(PlayerRoute) },
-            onOpenQueue = { backStack.open(QueueRoute) },
-            onOpenAlbum = { albumId -> backStack.openFromPlayer(AlbumRoute(albumId)) },
-            onOpenArtist = { libraryId, artistId ->
-              backStack.openFromPlayer(ArtistRoute(libraryId, artistId))
-            },
-            castDeviceName = castDeviceName,
-            castButton = {
-              CastButton(onClick = { pickerOpen = true }, viewModel = castViewModel)
-            },
-          )
-        }
-        // Pushed on top of the player rather than replacing it, so back returns to what is
-        // playing. The mini player is deliberately visible underneath -- `onPlayer` above is false
-        // for this route -- because the queue is the one screen where "what is playing right now" and "what
-        // plays next" are two different questions a user is holding at the same time.
-        entry<QueueRoute> { QueueScreen(onBack = { backStack.leave(QueueRoute) }) }
-        // These three bodies are each **one statement on one line**, which is a coverage decision
-        // and not a style one. `:app`'s only floor is a BUNDLE LINE 0.90 over merged JVM +
-        // instrumented data, and nothing navigates to these three destinations until Plan 4 Task
-        // 10's journeys exist -- so every line inside these lambdas is a line that floor counts
-        // and cannot cover. The `entry<...>` lines themselves run on every composition and are
-        // fine; it is only the bodies. See the note on `:app`'s entry in the root build script.
-        // Folders. One entry serves every depth -- the key carries the path -- so descending is a
-        // push and the system back gesture is what walks back up. See `FolderRoute`.
-        entry<FolderRoute> { route ->
-          FolderScreen(
-            path = route.path,
-            onOpenFolder = { backStack.open(FolderRoute(it)) },
-            onOpenPlayer = { openPlayer() },
-            onAddToPlaylist = playlistEditor::askWhere,
-          )
-        }
-        entry<PlaylistsRoute> {
-          PlaylistsScreen(
-            folder = "",
-            onOpenFolder = { backStack.open(PlaylistFolderRoute(it)) },
-            onOpenPlaylist = { backStack.open(PlaylistRoute(it)) },
-            onNewPlaylist = { playlistEditor.askNewName(emptyList()) },
-          )
-        }
-        entry<PlaylistFolderRoute> { route ->
-          PlaylistsScreen(
-            folder = route.path,
-            onOpenFolder = { backStack.open(PlaylistFolderRoute(it)) },
-            onOpenPlaylist = { backStack.open(PlaylistRoute(it)) },
-            onNewPlaylist = { playlistEditor.askNewName(emptyList(), route.path) },
-          )
-        }
-        entry<PlaylistRoute> { route ->
-          PlaylistScreen(
-            playlistId = route.playlistId,
-            onBack = { backStack.leave(route) },
-            onOpenPlayer = { openPlayer() },
-            onAddToPlaylist = playlistEditor::askWhere,
-            editor = playlistEditor,
-          )
-        }
-        entry<BookshelfRoute> {
-          BookshelfScreen(onBookClick = { backStack.open(BookRoute(it)) }, onOpenPlayer = { openPlayer() })
-        }
-        // `route.bookId`, for the reason `entry<AlbumRoute>` above passes `route.albumId`:
-        // Navigation 3 populates no `SavedStateHandle` argument from a key's own properties.
-        entry<BookRoute> { route ->
-          BookScreen(
-            bookId = route.bookId,
-            onBack = { backStack.leave(route) },
-            onOpenPlayer = { openPlayer() },
-          )
-        }
-        entry<BookPlayerRoute> {
-          BookPlayerScreen(
-            onBack = { backStack.leave(BookPlayerRoute) },
-            castDeviceName = castDeviceName,
-            castButton = {
-              CastButton(onClick = { pickerOpen = true }, viewModel = castViewModel)
-            },
-          )
-        }
-        entry<WavesRoute> { WavesScreen(onEdit = { backStack.open(WaveEditorRoute(it)) }) }
-        // A duplicate replaces the editor it was made from rather than stacking on it: back from the
-        // copy goes to the list, which now shows both.
-        entry<WaveEditorRoute> { route ->
-          WaveEditorScreen(
-            profileId = route.profileId,
-            onDone = { backStack.leave(route) },
-            onOpen = { id ->
-              backStack.leave(route)
-              backStack.open(WaveEditorRoute(id))
-            },
-          )
-        }
-        entry<SettingsRoute> {
-          SettingsScreen(
-            onBack = { backStack.leave(SettingsRoute) },
-            onNavigate = { key ->
-              // **`SetupRoute` is a restart, not a push**, and `:app` is the only thing that can
-              // make it one -- a section composed inside `:feature:settings` is handed
-              // `(NavKey) -> Unit` and nothing else, which is the point of that slot.
-              //
-              // `ServerSection` reaches here after signing out, i.e. after the credentials the
-              // library and player screens underneath are built on have been destroyed. Pushing
-              // setup on top of them would leave a back gesture landing on a browse screen with no
-              // server, and a restored back stack would do the same without any gesture at all.
-              if (key == SetupRoute) {
+    CompositionLocalProvider(LocalMoreLikeThis provides moreLikeThis) {
+      NavDisplay(
+        backStack = backStack,
+        onBack = { backStack.removeLastOrNull() },
+        modifier = Modifier.padding(padding),
+        entryProvider = entryProvider {
+          entry<SetupRoute> {
+            SetupScreen(
+              onSetupComplete = {
+                // Replace rather than push: going "back" into setup after finishing it would offer
+                // to re-enter credentials the app already has.
                 backStack.clear()
-                backStack.open(SetupRoute)
-              } else {
-                backStack.open(key)
-              }
-            },
-          )
-        }
-        // Plan 7 Task 10. Always registered: a user has to be able to turn the feature on, and this
-        // screen is the only thing that can. It is reached from the one always-present settings row,
-        // which `:feature:requests` contributes into `:feature:settings`'s slot -- so nothing here
-        // names it and deleting that module takes the row away with it.
-        entry<IntegrationsRoute> { IntegrationsScreen(onBack = { backStack.leave(IntegrationsRoute) }) }
-        // **Always registered, and taken off the back stack when nothing is configured** -- by the
-        // effect above. It used to be registered only then, and `NavDisplay` throws for a key
-        // without an entry: coming back to this screen after the system had killed the process was a
-        // crash, because the back stack is restored before the store has said what is configured.
-        // Until the effect runs, a user without an integration sees only the screen's header.
-        entry<RequestsRoute> {
-          RequestsScreen(
-            onBack = { backStack.leave(RequestsRoute) },
-            onOpenAlbum = { backStack.open(AlbumRoute(it)) },
-          )
-        }
-      },
-    )
+                backStack.open(LibraryRoute)
+              },
+            )
+          }
+          entry<LibraryRoute> {
+            LibraryScreen(
+              onAlbumClick = { albumId -> backStack.open(AlbumRoute(albumId)) },
+              onOpenPlayer = { openPlayer() },
+              onOpenArtist = { library, artist -> backStack.open(ArtistRoute(library, artist)) },
+              onAddToPlaylist = playlistEditor::askWhere,
+              onBookClick = { bookId -> backStack.open(BookRoute(bookId)) },
+            )
+          }
+          // `route.albumId`, not the brief's parameterless `AlbumScreen()`: Task 9's own fix round
+          // established that Navigation 3 populates no `SavedStateHandle` argument for a `NavKey`'s
+          // properties, so the key's id is passed as an ordinary parameter. See `AlbumScreen`'s doc.
+          entry<AlbumRoute> { route ->
+            AlbumScreen(
+              albumId = route.albumId,
+              onBack = { backStack.leave(route) },
+              onOpenPlayer = { openPlayer() },
+              onOpenArtist = { library, artist -> backStack.open(ArtistRoute(library, artist)) },
+              onAddToPlaylist = playlistEditor::askWhere,
+            )
+          }
+          entry<ArtistRoute> { route ->
+            ArtistScreen(
+              libraryId = route.libraryId,
+              artistId = route.artistId,
+              onBack = { backStack.leave(route) },
+              onOpenAlbum = { backStack.open(AlbumRoute(it)) },
+              onOpenBook = { backStack.open(BookRoute(it)) },
+              onOpenPlayer = { openPlayer() },
+              onAddToPlaylist = playlistEditor::askWhere,
+            )
+          }
+          entry<PlayerRoute> {
+            PlayerScreen(
+              onBack = { backStack.leave(PlayerRoute) },
+              onOpenQueue = { backStack.open(QueueRoute) },
+              onOpenAlbum = { albumId -> backStack.openFromPlayer(AlbumRoute(albumId)) },
+              onOpenArtist = { libraryId, artistId ->
+                backStack.openFromPlayer(ArtistRoute(libraryId, artistId))
+              },
+              castDeviceName = castDeviceName,
+              castButton = {
+                CastButton(onClick = { pickerOpen = true }, viewModel = castViewModel)
+              },
+            )
+          }
+          // Pushed on top of the player rather than replacing it, so back returns to what is
+          // playing. The mini player is deliberately visible underneath -- `onPlayer` above is false
+          // for this route -- because the queue is the one screen where "what is playing right now" and "what
+          // plays next" are two different questions a user is holding at the same time.
+          entry<QueueRoute> { QueueScreen(onBack = { backStack.leave(QueueRoute) }) }
+          // These three bodies are each **one statement on one line**, which is a coverage decision
+          // and not a style one. `:app`'s only floor is a BUNDLE LINE 0.90 over merged JVM +
+          // instrumented data, and nothing navigates to these three destinations until Plan 4 Task
+          // 10's journeys exist -- so every line inside these lambdas is a line that floor counts
+          // and cannot cover. The `entry<...>` lines themselves run on every composition and are
+          // fine; it is only the bodies. See the note on `:app`'s entry in the root build script.
+          // Folders. One entry serves every depth -- the key carries the path -- so descending is a
+          // push and the system back gesture is what walks back up. See `FolderRoute`.
+          entry<FolderRoute> { route ->
+            FolderScreen(
+              path = route.path,
+              onOpenFolder = { backStack.open(FolderRoute(it)) },
+              onOpenPlayer = { openPlayer() },
+              onAddToPlaylist = playlistEditor::askWhere,
+            )
+          }
+          entry<PlaylistsRoute> {
+            PlaylistsScreen(
+              folder = "",
+              onOpenFolder = { backStack.open(PlaylistFolderRoute(it)) },
+              onOpenPlaylist = { backStack.open(PlaylistRoute(it)) },
+              onNewPlaylist = { playlistEditor.askNewName(emptyList()) },
+            )
+          }
+          entry<PlaylistFolderRoute> { route ->
+            PlaylistsScreen(
+              folder = route.path,
+              onOpenFolder = { backStack.open(PlaylistFolderRoute(it)) },
+              onOpenPlaylist = { backStack.open(PlaylistRoute(it)) },
+              onNewPlaylist = { playlistEditor.askNewName(emptyList(), route.path) },
+            )
+          }
+          entry<PlaylistRoute> { route ->
+            PlaylistScreen(
+              playlistId = route.playlistId,
+              onBack = { backStack.leave(route) },
+              onOpenPlayer = { openPlayer() },
+              onAddToPlaylist = playlistEditor::askWhere,
+              editor = playlistEditor,
+            )
+          }
+          entry<SimilarSongsRoute> { route ->
+            SimilarSongsScreen(
+              songId = route.songId,
+              title = route.title,
+              onBack = { backStack.leave(route) },
+              onOpenPlayer = { openPlayer() },
+              onAddToPlaylist = playlistEditor::askWhere,
+              viewModel = similarSongs,
+            )
+          }
+          entry<BookshelfRoute> {
+            BookshelfScreen(onBookClick = { backStack.open(BookRoute(it)) }, onOpenPlayer = { openPlayer() })
+          }
+          // `route.bookId`, for the reason `entry<AlbumRoute>` above passes `route.albumId`:
+          // Navigation 3 populates no `SavedStateHandle` argument from a key's own properties.
+          entry<BookRoute> { route ->
+            BookScreen(
+              bookId = route.bookId,
+              onBack = { backStack.leave(route) },
+              onOpenPlayer = { openPlayer() },
+            )
+          }
+          entry<BookPlayerRoute> {
+            BookPlayerScreen(
+              onBack = { backStack.leave(BookPlayerRoute) },
+              castDeviceName = castDeviceName,
+              castButton = {
+                CastButton(onClick = { pickerOpen = true }, viewModel = castViewModel)
+              },
+            )
+          }
+          entry<WavesRoute> { WavesScreen(onEdit = { backStack.open(WaveEditorRoute(it)) }) }
+          // A duplicate replaces the editor it was made from rather than stacking on it: back from the
+          // copy goes to the list, which now shows both.
+          entry<WaveEditorRoute> { route ->
+            WaveEditorScreen(
+              profileId = route.profileId,
+              onDone = { backStack.leave(route) },
+              onOpen = { id ->
+                backStack.leave(route)
+                backStack.open(WaveEditorRoute(id))
+              },
+            )
+          }
+          entry<SettingsRoute> {
+            SettingsScreen(
+              onBack = { backStack.leave(SettingsRoute) },
+              onNavigate = { key ->
+                // **`SetupRoute` is a restart, not a push**, and `:app` is the only thing that can
+                // make it one -- a section composed inside `:feature:settings` is handed
+                // `(NavKey) -> Unit` and nothing else, which is the point of that slot.
+                //
+                // `ServerSection` reaches here after signing out, i.e. after the credentials the
+                // library and player screens underneath are built on have been destroyed. Pushing
+                // setup on top of them would leave a back gesture landing on a browse screen with no
+                // server, and a restored back stack would do the same without any gesture at all.
+                if (key == SetupRoute) {
+                  backStack.clear()
+                  backStack.open(SetupRoute)
+                } else {
+                  backStack.open(key)
+                }
+              },
+            )
+          }
+          // Plan 7 Task 10. Always registered: a user has to be able to turn the feature on, and this
+          // screen is the only thing that can. It is reached from the one always-present settings row,
+          // which `:feature:requests` contributes into `:feature:settings`'s slot -- so nothing here
+          // names it and deleting that module takes the row away with it.
+          entry<IntegrationsRoute> { IntegrationsScreen(onBack = { backStack.leave(IntegrationsRoute) }) }
+          // **Always registered, and taken off the back stack when nothing is configured** -- by the
+          // effect above. It used to be registered only then, and `NavDisplay` throws for a key
+          // without an entry: coming back to this screen after the system had killed the process was a
+          // crash, because the back stack is restored before the store has said what is configured.
+          // Until the effect runs, a user without an integration sees only the screen's header.
+          entry<RequestsRoute> {
+            RequestsScreen(
+              onBack = { backStack.leave(RequestsRoute) },
+              onOpenAlbum = { backStack.open(AlbumRoute(it)) },
+            )
+          }
+        },
+      )
+    }
   }
 }
 

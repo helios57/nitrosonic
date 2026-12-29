@@ -52,38 +52,68 @@ class Suggestions @Inject internal constructor(
   /**
    * Null when there is nobody to ask: no companion, one from before suggestions, nobody signed in, switched off, or
    * no music among [seeds]. A companion that is there and does not answer is an [IOException].
+   *
+   * @param leaveOut songs that are not wanted this time, beside the [seeds] themselves.
    */
-  suspend fun suggest(seeds: List<String>, list: String?, direction: Direction? = null, count: Int = 10): SuggestedSongs? =
+  suspend fun suggest(
+    seeds: List<String>,
+    list: String?,
+    direction: Direction? = null,
+    count: Int = 10,
+    leaveOut: List<String> = emptyList(),
+  ): SuggestedSongs? =
     withContext(Dispatchers.Default) {
       val login = credentials.load() ?: return@withContext null
       if (!mayAsk(login)) return@withContext null
-      val music = dao.musicSongs().filter { it.id.length <= ID_CHARS }.take(SONGS)
+      val music = music()
       val here = music.mapTo(HashSet()) { it.id }
       val from = seeds.distinct().filter { it in here }.take(SEEDS)
       if (from.isEmpty()) return@withContext null
-      val disliked = dao.musicRated(THUMB_DOWN).take(LEFT_OUT)
-      val request = SuggestRequest(from, list, disliked, direction?.name?.lowercase(), count)
+      val unwanted = (leaveOut.filter { it in here } + dao.musicRated(THUMB_DOWN)).distinct().take(LEFT_OUT)
+      val request = SuggestRequest(from, list, unwanted, direction?.name?.lowercase(), count)
 
       var answer: SuggestResponse? = null
-      val outcome = session.attempt { client ->
-        try {
-          val told = tell(client, login, music, lost = null)
+      val outcome = attempt(login) { client ->
+        val told = tell(client, login, music, lost = null)
+        answer = session.authorised(client, login) { client.suggest(it, request) }
+        if (answer?.state != told) {
+          tell(client, login, music, lost = told)
           answer = session.authorised(client, login) { client.suggest(it, request) }
-          if (answer?.state != told) {
-            tell(client, login, music, lost = told)
-            answer = session.authorised(client, login) { client.suggest(it, request) }
-          }
-        } catch (e: RefusedException) {
-          if (e.status != 404) throw e
-          without = login.baseUrl to clock.millis()
         }
       }
       if (outcome != SyncOutcome.DONE) {
         if (outcome in NOBODY || told()?.isFor(login) != true) return@withContext null
         throw IOException("The companion did not answer: $outcome")
       }
-      answer?.let { songsOf(it, here - from.toSet() - disliked.toSet()) }
+      answer?.let { songsOf(it, here - from.toSet() - unwanted.toSet()) }
     }
+
+  /** Tells the companion about the music here if it never was. From then on it is known that there is one to ask. */
+  suspend fun prepare() = withContext(Dispatchers.Default) {
+    val login = credentials.load() ?: return@withContext
+    val told = told()
+    if (told?.isFor(login) == true) return@withContext
+    if (told != null) {
+      database.withTransaction {
+        dao.clearState(Accounts.SONGS)
+        dao.untellAllSongs()
+      }
+    }
+    if (!mayAsk(login)) return@withContext
+    val music = music()
+    if (music.isNotEmpty()) attempt(login) { tell(it, login, music, lost = null) }
+  }
+
+  private suspend fun attempt(login: SubsonicCredentials, block: suspend (CompanionClient) -> Unit) = session.attempt { client ->
+    try {
+      block(client)
+    } catch (e: RefusedException) {
+      if (e.status != 404) throw e
+      without = login.baseUrl to clock.millis()
+    }
+  }
+
+  private suspend fun music() = dao.musicSongs().filter { it.id.length <= ID_CHARS }.take(SONGS)
 
   private suspend fun songsOf(answer: SuggestResponse, allowed: Set<String>): SuggestedSongs {
     val found = answer.songs.filter { it.id in allowed }
@@ -103,12 +133,11 @@ class Suggestions @Inject internal constructor(
     if (outcome != SyncOutcome.DONE) throw IOException("The answer was not taken: $outcome")
   }
 
-  suspend fun setEnabled(enabled: Boolean) {
-    if (enabled) dao.clearState(Accounts.NO_SUGGESTIONS) else dao.setState(CompanionStateEntity(Accounts.NO_SUGGESTIONS, "1"))
-  }
+  suspend fun setEnabled(enabled: Boolean) =
+    dao.setState(CompanionStateEntity(Accounts.NO_SUGGESTIONS, if (enabled) Accounts.NO else Accounts.YES))
 
   private suspend fun mayAsk(login: SubsonicCredentials): Boolean {
-    if (dao.state(Accounts.NO_SUGGESTIONS) != null) return false
+    if (dao.state(Accounts.NO_SUGGESTIONS) == Accounts.YES) return false
     // Until the last person's things are put away it is their switch that is read here.
     if (dao.state(Accounts.OWNER).let { it != null && it != Accounts.accountOf(login.username) }) return false
     return without?.let { (server, at) -> server != login.baseUrl || abs(clock.millis() - at) >= ASK_AGAIN_MS } ?: true
