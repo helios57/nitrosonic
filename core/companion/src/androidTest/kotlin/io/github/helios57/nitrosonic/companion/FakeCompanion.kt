@@ -27,6 +27,14 @@ internal class FakeCompanion : AutoCloseable {
   val parts = mutableListOf<SongsRequest>()
   val questions = mutableListOf<SuggestRequest>()
   val answers = mutableListOf<AnswerRequest>()
+
+  /** What happens elsewhere while the n-th part of a list of songs arrives, and before its answer is there. */
+  var beforePart: (Int) -> Unit = {}
+  var afterPart: (Int) -> Unit = {}
+  private var partsSeen = 0
+
+  val devices: Collection<String> get() = synchronized(this) { names.values.toList() }
+
   private val songs = mutableMapOf<String, Map<String, OwnSong>>()
   private val states = mutableMapOf<String, String>()
 
@@ -34,7 +42,13 @@ internal class FakeCompanion : AutoCloseable {
 
   private val server = MockWebServer().apply {
     dispatcher = object : Dispatcher() {
-      override fun dispatch(request: RecordedRequest) = synchronized(this@FakeCompanion) { answer(request) }
+      override fun dispatch(request: RecordedRequest): MockResponse {
+        val part = if (request.target.endsWith("/songs")) ++partsSeen else 0
+        if (part > 0) beforePart(part)
+        val answer = synchronized(this@FakeCompanion) { answer(request) }
+        if (part > 0) afterPart(part)
+        return answer
+      }
     }
     start()
   }

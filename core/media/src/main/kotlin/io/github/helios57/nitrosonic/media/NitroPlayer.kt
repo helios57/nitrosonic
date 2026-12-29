@@ -8,8 +8,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import io.github.helios57.nitrosonic.model.SkipLengths
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.random.Random
 
 /**
  * The structural enforcement of spec §3.
@@ -152,6 +155,16 @@ class NitroPlayer(
       queue[target.startIndex] = startsLater
       super.setMediaItems(queue, target.startIndex, 0L)
     }
+  }
+
+  /** Adds [items] so that they are played last, on shuffle too: Media3 would put them anywhere, most of them before now. */
+  fun addToTheEnd(items: List<MediaItem>) {
+    val order = playOrder()
+    addMediaItems(items)
+    val exo = wrappedPlayer as? ExoPlayer ?: return
+    if (exo.mediaItemCount != order.size + items.size) return
+    val all = order + (order.size until exo.mediaItemCount)
+    exo.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(all.toIntArray(), Random.nextLong()))
   }
 
   // ---- Transcoded seek (Task 12) -------------------------------------------------------------
@@ -558,4 +571,10 @@ interface TranscodeSeekSupport {
 
     override suspend fun refreshIfUnknown() = Unit
   }
+}
+
+/** The places in the queue in the order they are played. Every one of them, whatever is on repeat. */
+internal fun Player.playOrder(): List<Int> = currentTimeline.let { all ->
+  generateSequence(all.getFirstWindowIndex(shuffleModeEnabled)) { all.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, shuffleModeEnabled) }
+    .takeWhile { it != C.INDEX_UNSET }.toList()
 }

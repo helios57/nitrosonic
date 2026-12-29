@@ -23,6 +23,7 @@ import io.github.helios57.nitrosonic.database.entity.BookSettingsEntity
 import io.github.helios57.nitrosonic.database.entity.BookmarkEntity
 import io.github.helios57.nitrosonic.database.entity.LibraryEntity
 import io.github.helios57.nitrosonic.database.entity.MediaProgressEntity
+import io.github.helios57.nitrosonic.database.entity.ParkedPlacesEntity
 import io.github.helios57.nitrosonic.database.entity.SongEntity
 import io.github.helios57.nitrosonic.media.AudiobookSnapshot
 import io.github.helios57.nitrosonic.media.BookPlaces
@@ -580,6 +581,92 @@ class PlaceSyncTest {
     a.sync.signedInAs("anna")
     assertThat(a.place()).isEqualTo("part-1" to 10_000L)
     assertThat(a.sync.changes()).isEmpty()
+  }
+
+  private suspend fun manySongs(): Phone = phone("A").also {
+    assumeTrue(fake != null)
+    val songs = (1..2_500).map { n -> song("tune-$n", "record", 1, n) }
+    it.db.browseDao().replaceLibraryContents(1, emptyList(), listOf(album("record", 1)), songs)
+  }
+
+  @Test
+  fun aListOfSongsOnItsWayStopsWhenEverythingIsDeleted(): Unit = runBlocking {
+    val a = manySongs()
+    fake!!.beforePart = { if (it == 2) runBlocking { assertThat(a.sync.deleteFromCompanion()).isEqualTo(SyncOutcome.DONE) } }
+    a.suggestions.prepare()
+    assertThat(fake.logins).describedAs("nobody signs in again after that").isEqualTo(1)
+    assertThat(fake.songs("admin")).isEmpty()
+    assertThat(a.dao.state(Accounts.SONGS)).isNull()
+    assertThat(a.dao.toldSongs()).isEmpty()
+  }
+
+  @Test
+  fun aListOfSongsThatJustArrivedIsForgottenWhenEverythingIsDeleted(): Unit = runBlocking {
+    val a = manySongs()
+    fake!!.afterPart = { if (it == 3) runBlocking { assertThat(a.sync.deleteFromCompanion()).isEqualTo(SyncOutcome.DONE) } }
+    a.suggestions.prepare()
+    assertThat(fake.songs("admin")).isEmpty()
+    assertThat(a.dao.state(Accounts.SONGS)).isNull()
+    assertThat(a.dao.toldSongs()).isEmpty()
+  }
+
+  @Test
+  fun aListOfSongsOnItsWayStopsWhenSuggestionsAreSwitchedOff(): Unit = runBlocking {
+    val a = manySongs()
+    fake!!.beforePart = { if (it == 1) runBlocking { a.suggestions.setEnabled(false) } }
+    a.suggestions.prepare()
+    assertThat(fake.parts).hasSize(1)
+    assertThat(fake.songs("admin")).isEmpty()
+  }
+
+  @Test
+  fun aListOfSongsOnItsWayDoesNotSignInAgainAfterSigningOut(): Unit = runBlocking {
+    val a = manySongs()
+    fake!!.beforePart = { if (it == 2) runBlocking { a.sync.signOut() } }
+    a.suggestions.prepare()
+    assertThat(fake.logins).isEqualTo(1)
+    assertThat(a.dao.state(Accounts.INSTALL)).describedAs("the next person's phone is another device").isNull()
+
+    fake.beforePart = {}
+    a.credentials.clear()
+    a.signIn()
+    a.sync.signedInAs("admin")
+    a.suggestions.prepare()
+    assertThat(fake.songs("admin")).hasSize(2_500)
+  }
+
+  /** They were asked about their books when there was nothing else, and their answer was no. */
+  @Test
+  fun whoWasPutAwaySwitchedOffBeforeSuggestionsExistedIsNotAskedToGiveMore(): Unit = runBlocking {
+    val a = phone("A")
+    a.sync.signedInAs("admin")
+    val before = """{"progress":[],"bookmarks":[],"settings":[],"agreed":[],"offers":[],"state":{"off":"1"}}"""
+    a.dao.park(ParkedPlacesEntity("ben", 0, before))
+    a.signIn("ben")
+    a.sync.signedInAs("ben")
+    assertThat(a.dao.state(Accounts.NO_SUGGESTIONS)).isEqualTo(Accounts.YES)
+    assertThat(a.dao.state(Accounts.NO_HISTORY)).isEqualTo(Accounts.YES)
+  }
+
+  @Test
+  fun whoSwitchedOffOnlyTheBooksStillHasSuggestionsAfterSomebodyElse(): Unit = runBlocking {
+    val a = phone("A")
+    a.sync.signedInAs("admin")
+    a.sync.setEnabled(false)
+    a.sync.signedInAs("ben")
+    a.sync.signedInAs("admin")
+    assertThat(a.dao.state(Accounts.OFF)).isNotNull
+    assertThat(a.dao.state(Accounts.NO_SUGGESTIONS)).isNull()
+  }
+
+  /** The privacy page says so. */
+  @Test
+  fun theNameOfThePhoneGoesWithTheLoginWhateverItIsFor(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    a.sync.setEnabled(false)
+    a.suggestions.prepare()
+    assertThat(fake!!.devices).containsExactly("A")
   }
 
   private fun bookFile(id: String) = MediaItem.Builder().setMediaId(id).setUri("http://localhost/$id").setMediaMetadata(

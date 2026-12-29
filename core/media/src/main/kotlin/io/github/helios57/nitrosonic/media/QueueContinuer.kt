@@ -18,7 +18,10 @@ interface SimilarSongs {
   /** Whether the listener wants the music to go on by itself. */
   val goesOn: Flow<Boolean>
 
-  /** Songs that go with [queue] and are not in it. None when there is nobody to ask; throws when asking failed. */
+  /**
+   * Songs that go with [queue], which is in the order it was played, and are not in it.
+   * None when there is nobody to ask; throws when asking failed.
+   */
   suspend fun after(queue: List<String>): List<Song>
 }
 
@@ -87,9 +90,10 @@ class QueueContinuer(
   private suspend fun goOn(player: Player) {
     while (true) {
       try {
-        val queue = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+        val queue = player.playOrder().map { player.getMediaItemAt(it).mediaId }
         val songs = similar.after(queue).filter { it.id !in queue }
-        if (songs.isNotEmpty()) player.addMediaItems(itemsFor(songs).filterNot(MediaItems::isBookFile))
+        val items = if (songs.isEmpty()) emptyList() else itemsFor(songs).filterNot(MediaItems::isBookFile)
+        if (items.isNotEmpty()) (player as? NitroPlayer)?.addToTheEnd(items) ?: player.addMediaItems(items)
         return
       } catch (e: CancellationException) {
         throw e

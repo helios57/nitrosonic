@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.helios57.nitrosonic.database.CredentialStore
 import io.github.helios57.nitrosonic.designsystem.component.Message
 import io.github.helios57.nitrosonic.designsystem.component.ScreenHeader
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
@@ -31,6 +32,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,6 +44,9 @@ val LocalMoreLikeThis = staticCompositionLocalOf<((Song) -> Unit)?> { null }
 /** What the page of similar songs needs. */
 interface SimilarSongsSource : QueueSink {
   val available: Flow<Boolean>
+
+  /** Who is signed in, and where. */
+  val account: Flow<Any?>
 
   /** Null when there is nobody to ask. Throws when there is and it failed. */
   suspend fun similarTo(songId: String): SongSuggestionsFound?
@@ -63,8 +70,8 @@ data class SimilarSongsUiState(
 class SimilarSongsViewModel(private val source: SimilarSongsSource) : ViewModel() {
 
   @Inject
-  constructor(suggestions: SongSuggestions, launcher: PlaybackLauncher, queue: QueueEditor) :
-    this(RepositorySimilarSongs(suggestions, launcher, queue))
+  constructor(suggestions: SongSuggestions, launcher: PlaybackLauncher, queue: QueueEditor, credentials: CredentialStore) :
+    this(RepositorySimilarSongs(suggestions, launcher, queue, credentials))
 
   /** Whether there is anybody to ask. */
   val available: StateFlow<Boolean> = source.available.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -74,10 +81,23 @@ class SimilarSongsViewModel(private val source: SimilarSongsSource) : ViewModel(
 
   private var loading: Job? = null
 
-  /** What is shown stays when it is about this song already: coming back to a list that has changed is no way back. */
+  init {
+    // This lives as long as the app is open, and the next person must not find the last one's songs here.
+    viewModelScope.launch {
+      source.account.distinctUntilChanged().drop(1).collect {
+        loading?.cancel()
+        state.value = null
+      }
+    }
+  }
+
+  /**
+   * What is shown stays when it is about this song already: coming back to a list that has changed is no way back.
+   * Unless there was more to come.
+   */
   fun open(songId: String) {
     val shown = state.value
-    if (shown?.songId == songId && (shown.loading || shown.songs.isNotEmpty())) return
+    if (shown?.songId == songId && (shown.loading || shown.ready && shown.songs.isNotEmpty())) return
     load(songId)
   }
 
@@ -114,8 +134,10 @@ private class RepositorySimilarSongs(
   private val suggestions: SongSuggestions,
   private val launcher: PlaybackLauncher,
   private val queue: QueueEditor,
+  credentials: CredentialStore,
 ) : SimilarSongsSource {
   override val available = suggestions.available
+  override val account = credentials.credentials.map { login -> login?.let { it.baseUrl to it.username } }
   override suspend fun similarTo(songId: String) = suggestions.suggest(listOf(songId), null, null, SIMILAR_SONGS)
   override suspend fun play(songs: List<Song>, startIndex: Int) = launcher.play(songs, startIndex)
   override suspend fun enqueue(songs: List<Song>) = queue.enqueue(songs)

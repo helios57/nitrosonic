@@ -143,6 +143,27 @@ class SuggestionsTest {
     assertThat(fake.parts).describedAs("told once").hasSize(1)
   }
 
+  /** Switched off and on again, and then the same name on a server that has no companion. */
+  @Test
+  fun switchedOnAgainItIsOnlyThereOnceTheCompanionKnowsTheSongs(): Unit = runBlocking {
+    val settings = CompanionSettings(db.companionDao())
+    suggestions.setEnabled(false)
+    suggestions.setEnabled(true)
+    assertThat(settings.available.first()).isFalse
+    assertThat(settings.suggestions.first()).describedAs("the switch stays where it was just used").isTrue
+
+    fake.suggests = false
+    suggestions.prepare()
+    assertThat(settings.suggestions.first()).describedAs("there is nobody").isNull()
+
+    val other = Suggestions(db, credentials, session, Clock.systemUTC())
+    fake.suggests = true
+    other.prepare()
+    assertThat(settings.available.first()).isTrue
+    other.setEnabled(false)
+    assertThat(settings.available.first()).isFalse
+  }
+
   @Test
   fun aServerWithoutSuggestionsDoesNotInheritThoseOfTheLastOne(): Unit = runBlocking {
     suggestions.prepare()

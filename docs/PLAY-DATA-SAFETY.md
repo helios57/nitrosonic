@@ -42,8 +42,8 @@ fifth write cannot be added without editing a file that says so.
 
 **Audiobook positions go to the user's own server or nowhere.** They are written to an app-private
 table. Only if a companion service answers at the address of the server the user signed in to does
-`:core:companion` send them there, with bookmarks, each book's speed, the phone's name and a random
-installation number. `CompanionClient` builds its address from the server's and follows no redirect. The
+`:core:companion` send them there, with bookmarks and each book's speed. Every sign-in there, for books or
+for what the next paragraph describes, carries the phone's name and a random installation number. `CompanionClient` builds its address from the server's and follows no redirect. The
 destination is a server the user operates, not the developer and not a third party the developer chose,
 so this is not collection or sharing. `PlacesSection` switches it off and deletes it.
 

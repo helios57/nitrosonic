@@ -1,6 +1,5 @@
 package io.github.helios57.nitrosonic.di
 
-import android.database.sqlite.SQLiteException
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,6 +26,7 @@ import io.github.helios57.nitrosonic.settings.SuggestionsSection
 import io.github.helios57.nitrosonic.settings.SuggestionsState
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -34,7 +34,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -65,7 +64,7 @@ class CompanionSuggestions @Inject constructor(
   settings: CompanionSettings,
 ) : SongSuggestions {
 
-  override val available: Flow<Boolean> = settings.suggestions.map { it == true }
+  override val available: Flow<Boolean> = settings.available
 
   override suspend fun suggest(seeds: List<String>, list: String?, direction: SuggestionDirection?, count: Int): SongSuggestionsFound? {
     val leaning = when (direction) {
@@ -87,7 +86,7 @@ class CompanionSimilarSongs @Inject constructor(
 ) : SimilarSongs {
 
   override val goesOn: Flow<Boolean> =
-    combine(listening.goesOn, companion.suggestions) { wanted, suggests -> wanted && suggests == true }.distinctUntilChanged()
+    combine(listening.goesOn, companion.available) { wanted, suggests -> wanted && suggests }.distinctUntilChanged()
 
   /** Close to where the queue has got to, which may be far from where it began. */
   override suspend fun after(queue: List<String>): List<Song> =
@@ -110,8 +109,10 @@ class CompanionHeardSongs @Inject constructor(private val history: PlayHistory) 
     scope.launch {
       try {
         history.heard(songId, began, skipped)
-      } catch (_: SQLiteException) {
-        // A phone with no space left forgets this, and the music goes on.
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // A phone with no space left forgets this, for one. Whatever it is, the music goes on.
       }
     }
   }

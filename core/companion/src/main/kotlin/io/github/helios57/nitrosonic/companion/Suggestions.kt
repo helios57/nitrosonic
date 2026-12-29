@@ -75,10 +75,10 @@ class Suggestions @Inject internal constructor(
       var answer: SuggestResponse? = null
       val outcome = attempt(login) { client ->
         val told = tell(client, login, music, lost = null)
-        answer = session.authorised(client, login) { client.suggest(it, request) }
+        answer = session.authorised(client, login, { mayAsk(login) }) { client.suggest(it, request) }
         if (answer?.state != told) {
           tell(client, login, music, lost = told)
-          answer = session.authorised(client, login) { client.suggest(it, request) }
+          answer = session.authorised(client, login, { mayAsk(login) }) { client.suggest(it, request) }
         }
       }
       if (outcome != SyncOutcome.DONE) {
@@ -101,7 +101,11 @@ class Suggestions @Inject internal constructor(
     }
     if (!mayAsk(login)) return@withContext
     val music = music()
-    if (music.isNotEmpty()) attempt(login) { tell(it, login, music, lost = null) }
+    if (music.isEmpty()) return@withContext
+    val outcome = attempt(login) { tell(it, login, music, lost = null) }
+    // Switched on again, but there is nobody any more: then nothing here speaks of it.
+    val nobody = outcome == SyncOutcome.NO_COMPANION || outcome == SyncOutcome.DONE && told() == null
+    if (nobody && dao.state(Accounts.NO_SUGGESTIONS) == Accounts.NO) dao.clearState(Accounts.NO_SUGGESTIONS)
   }
 
   private suspend fun attempt(login: SubsonicCredentials, block: suspend (CompanionClient) -> Unit) = session.attempt { client ->
@@ -128,7 +132,7 @@ class Suggestions @Inject internal constructor(
     val outcome = when {
       login == null -> SyncOutcome.SIGNED_OUT
       !mayAsk(login) -> SyncOutcome.SWITCHED_OFF
-      else -> session.attempt { client -> session.authorised(client, login) { client.answer(it, request) } }
+      else -> session.attempt { client -> session.authorised(client, login, { mayAsk(login) }) { client.answer(it, request) } }
     }
     if (outcome != SyncOutcome.DONE) throw IOException("The answer was not taken: $outcome")
   }
@@ -136,8 +140,11 @@ class Suggestions @Inject internal constructor(
   /** Whether the companion was told about the songs of [login], and suggestions are switched on. */
   internal suspend fun areKnownFor(login: SubsonicCredentials) = mayAsk(login) && told()?.isFor(login) == true
 
-  suspend fun setEnabled(enabled: Boolean) =
+  /** Switched off, what was played and not sent yet is of no use any more. */
+  suspend fun setEnabled(enabled: Boolean) = database.withTransaction {
     dao.setState(CompanionStateEntity(Accounts.NO_SUGGESTIONS, if (enabled) Accounts.NO else Accounts.YES))
+    if (!enabled) dao.clearHeard()
+  }
 
   private suspend fun mayAsk(login: SubsonicCredentials): Boolean {
     if (dao.state(Accounts.NO_SUGGESTIONS) == Accounts.YES) return false
@@ -177,11 +184,14 @@ class Suggestions @Inject internal constructor(
     val parts = maxOf(songParts.size, removedParts.size)
     var answer = SongsResponse()
     for (i in 0 until parts) {
+      // A long list takes a while, and what was not finished counts for nothing there.
+      if (!mayAsk(login)) throw IOException("Switched off meanwhile")
       val part = SongsRequest(upload, base, songParts.getOrElse(i) { emptyList() }, removedParts.getOrElse(i) { emptyList() }, i == parts - 1)
-      answer = session.authorised(client, login) { client.songs(it, part) }
+      answer = session.authorised(client, login, { mayAsk(login) }) { client.songs(it, part) }
     }
     val state = answer.state ?: throw IOException("The companion did not take the songs")
     database.withTransaction {
+      if (!mayAsk(login)) throw IOException("Switched off meanwhile")
       if (base == null) dao.untellAllSongs() else removedParts.forEach { ids -> ids.chunked(IDS_AT_ONCE).forEach { dao.untellSongs(it) } }
       dao.toldSongs(songs.map { ToldSongEntity(it.id, it.hashCode().toLong()) })
       dao.setState(

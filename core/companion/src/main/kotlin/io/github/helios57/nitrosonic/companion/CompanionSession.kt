@@ -53,6 +53,9 @@ class CompanionSession internal constructor(
   /** A login the music server refused, and when. Asking on with it would lock out this person's other devices. */
   private var refused: Pair<SubsonicCredentials, Long>? = null
 
+  /** Whoever is signing out. Something still on its way must not sign them in once more. */
+  @Volatile private var leaving: SubsonicCredentials? = null
+
   internal suspend fun attempt(block: suspend (CompanionClient) -> Unit): SyncOutcome {
     val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
     val client = clientFor(login.baseUrl)
@@ -78,7 +81,13 @@ class CompanionSession internal constructor(
     return client.isThere().also { found = Triple(server, it, clock.millis()) }
   }
 
-  internal suspend fun <T> authorised(client: CompanionClient, login: SubsonicCredentials, block: suspend (String) -> T): T {
+  /** @param wanted asked before signing in: this may have been switched off or deleted while it was on its way. */
+  internal suspend fun <T> authorised(
+    client: CompanionClient,
+    login: SubsonicCredentials,
+    wanted: suspend () -> Boolean = { true },
+    block: suspend (String) -> T,
+  ): T {
     val old = key?.takeIf { it.first == login }
     if (old != null) {
       try {
@@ -89,8 +98,17 @@ class CompanionSession internal constructor(
     }
     return block(signingIn.withLock {
       // Somebody else may have signed in meanwhile, and doing it again would take their key away.
-      key?.takeIf { it.first == login && it != old }?.second ?: signIn(client, login)
+      key?.takeIf { it.first == login && it != old }?.second ?: run {
+        if (login == leaving || credentials.load() != login || !wanted()) throw IOException("Not wanted any more")
+        signIn(client, login)
+      }
     })
+  }
+
+  /** Runs [block], after which the key is worth nothing, while nobody can sign in for a new one. */
+  internal suspend fun ending(block: suspend () -> Unit) = signingIn.withLock {
+    block()
+    key = null
   }
 
   private suspend fun signIn(client: CompanionClient, login: SubsonicCredentials): String {
@@ -107,8 +125,22 @@ class CompanionSession internal constructor(
       throw e
     }
     refused = null
+    if (login == leaving) {
+      dao.clearState(Accounts.INSTALL)
+      client.logout(answer.key)
+      throw IOException("Signed out meanwhile")
+    }
     key = login to answer.key
     return answer.key
+  }
+
+  /** From here on [login] is not signed in again, until [arrived]. */
+  internal fun leave(login: SubsonicCredentials?) {
+    leaving = login
+  }
+
+  internal fun arrived() {
+    leaving = null
   }
 
   internal fun forgetKey() {

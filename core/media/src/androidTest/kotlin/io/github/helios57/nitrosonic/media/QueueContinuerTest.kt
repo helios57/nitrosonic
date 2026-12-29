@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -144,6 +145,33 @@ class QueueContinuerTest {
     }
     harness.await("the queue to go on again") { harness.player.mediaItemCount == 4 }
     assertThat(queue()).containsExactly("a", "x", "y", "z")
+  }
+
+  /** A car or a watch switches it on, and Media3 puts what is added at places drawn by lot, most of them already behind. */
+  @Test
+  fun withShuffleOnTheNewSongsComeNextAndTheLastOnesPlayedAreAskedAbout() {
+    val found = (1..8).map { "x$it" }
+    lateinit var order: List<Int>
+    harness.onMain {
+      answer = { found.map(::song) }
+      harness.player.shuffleModeEnabled = true
+    }
+    play(*Array(8) { item("s$it") })
+    harness.awaitState(Player.STATE_READY)
+    harness.onMain {
+      order = playOrder()
+      harness.player.seekTo(order.last(), 0)
+    }
+    harness.await("the queue to go on") { harness.player.mediaItemCount == 16 }
+    assertThat(harness.onMain { asked.single() }).isEqualTo(order.map { "s$it" })
+    val after = harness.onMain { playOrder().map { harness.player.getMediaItemAt(it).mediaId } }
+    assertThat(after).isEqualTo(order.map { "s$it" } + found)
+  }
+
+  /** Main thread only. */
+  private fun playOrder(): List<Int> = harness.player.currentTimeline.let { all ->
+    generateSequence(all.getFirstWindowIndex(true)) { all.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }
+      .takeWhile { it != C.INDEX_UNSET }.toList()
   }
 
   @Test

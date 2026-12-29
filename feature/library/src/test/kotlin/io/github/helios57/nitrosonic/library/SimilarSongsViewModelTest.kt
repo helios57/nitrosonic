@@ -26,6 +26,7 @@ class SimilarSongsViewModelTest {
     var answer: suspend (String) -> SongSuggestionsFound? =
       { SongSuggestionsFound(listOf("x", "y").map { SongSuggestion(song(it), emptyList()) }, ready = true) }
     override val available = MutableStateFlow(false)
+    override val account = MutableStateFlow<Any?>("a")
     override suspend fun similarTo(songId: String) = answer(songId).also { done += "similar to $songId" }
     override suspend fun play(songs: List<Song>, startIndex: Int) { done += "play ${songs.map { it.id }} from $startIndex" }
     override suspend fun enqueue(songs: List<Song>) { done += "enqueue ${songs.map { it.id }}" }
@@ -111,6 +112,31 @@ class SimilarSongsViewModelTest {
     vm.shuffle()
     advanceUntilIdle()
     assertThat(source.done.last()).startsWith("play [").endsWith("] from 0")
+  }
+
+  @Test
+  fun `the next person does not see what was found for the last one`() = runTest {
+    val vm = SimilarSongsViewModel(source)
+    vm.open("a")
+    advanceUntilIdle()
+    source.account.value = null
+    source.account.value = "b"
+    advanceUntilIdle()
+    assertThat(vm.uiState.value).isNull()
+    vm.open("a")
+    advanceUntilIdle()
+    assertThat(source.done).containsExactly("similar to a", "similar to a")
+  }
+
+  @Test
+  fun `a list that was not finished is asked for again on the way back to it`() = runTest {
+    val vm = SimilarSongsViewModel(source)
+    source.answer = { SongSuggestionsFound(listOf(SongSuggestion(song("x"), emptyList())), ready = false) }
+    vm.open("a")
+    advanceUntilIdle()
+    vm.open("a")
+    advanceUntilIdle()
+    assertThat(source.done).hasSize(2)
   }
 
   @Test

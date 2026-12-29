@@ -275,5 +275,9 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         "`account` TEXT NOT NULL, `songId` TEXT NOT NULL, `atEpochMs` INTEGER NOT NULL, `skipped` INTEGER NOT NULL, " +
         "`title` TEXT NOT NULL, `artist` TEXT NOT NULL)",
     )
+    // Whoever switched the companion off could only say so about books. It is not taken for a yes to the rest.
+    for (no in listOf("no suggestions", "no history")) {
+      db.execSQL("INSERT OR REPLACE INTO `companion_state` SELECT '$no', '1' FROM `companion_state` WHERE `name` = 'off'")
+    }
   }
 }

@@ -29,7 +29,7 @@ Nitrosonic talks to are ones whose addresses you typed in yourself.
 | Covers shown on the lock screen, in the notification and in the car | App-private cache; removed when you sign out | No |
 | Playlists you chose to keep on the phone (their audio) | App-private storage; removed when you remove the playlist or sign out | No |
 | How often you played each song, and when last | App-private database; removed when you clear your often played songs in the settings or sign out | No |
-| **Which songs you played or skipped, and when**, until your server has it | App-private database; removed once it is sent, after 12 months, when you switch it off or sign out | Only to *your* server, and only if it runs the companion service described below and you let it |
+| **Which songs you played or skipped, and when**, until your server has it | App-private database; removed once it is sent, after 12 months, when you switch it or "Suggest similar songs" off, or sign out | Only to *your* server, and only if it runs the companion service described below and you let it |
 | Songs you play often (their audio, up to 1 GB) | App-private storage; removed the same way, or when other songs take their place | No |
 | Waves profiles, your edits to them and the tone volume | App-private file `binaural-profiles.json` | No |
 | Credentials for optional integrations (Lidarr, Bindery) | Encrypted, one Keystore key per service | Only as authentication to *your* service |
@@ -64,22 +64,24 @@ is sent.
 
 *For your books,* Nitrosonic sends your place in each file of a book together with what that file is called
 (album, artist, title, its number and its length), your bookmarks with their notes, and each book's speed
-and silence skipping, each with the time it was set. It also sends the name of your phone (as set in
-Android, or its model) with a random number for this installation, so that you can tell your devices
-apart. Under Settings, "Books on all your devices", you can switch this off.
+and silence skipping, each with the time it was set. Under Settings, "Books on all your devices", you can
+switch this off.
 
 *To suggest songs,* it sends the list of your music (title, artist, album and length), so that you are only
 ever offered songs you have. When it asks for suggestions, it sends which songs they should go with, for
 example those of the playlist you are looking at, and the songs you gave a thumb down. When you add or
 refuse a suggested song, it sends that answer. Under Settings, "Suggest similar songs", you can switch
-this off.
+this off. What the service already has stays there until you delete it with the button described below.
 
 *What you played,* so that the suggestions fit you better: for each song of your music, its title and
 artist, when it began, and whether you played or skipped it. Audiobooks are not included. The service
 keeps this for you alone, for 12 months, and then deletes it. Under Settings, "Remember what you play",
-you can switch it off; "Show what is kept" shows you what is there and deletes it.
+you can switch it off; "Show what is kept" shows you how much is there and the latest of it, and deletes
+all of it.
 
-It signs in with the account you already use, without sending the password itself. Whoever runs your
+It signs in with the account you already use, without sending the password itself. While any of the three
+is switched on, it also sends the name of your phone (as set in Android, or its model) with a random number
+for this installation, so that you can tell your devices apart. Whoever runs your
 server can read what is stored on it. "Books on all your devices" also has a button that deletes
 everything the service holds about you, and switches all of this off. The copies the service makes every
 night as a safeguard are deleted two weeks later, so what you delete is gone from those after two weeks.

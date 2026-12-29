@@ -15,7 +15,10 @@ class CompanionSettings @Inject constructor(dao: CompanionDao) {
 
   val lastExchangeMs: Flow<Long?> = state.map { it[Accounts.LAST]?.toLongOrNull() }.distinctUntilChanged()
 
-  /** Whether songs are suggested. Null while there is no companion known that could. */
+  /** Whether songs are suggested when somebody asks. Not yet while the companion does not know the songs here. */
+  val available: Flow<Boolean> = state.map { suggests(it) == true && Accounts.SONGS in it }.distinctUntilChanged()
+
+  /** What the switch shows. Null while there is no companion known that could suggest anything. */
   val suggestions: Flow<Boolean?> = state.map(::suggests).distinctUntilChanged()
 
   /** Whether what is played is told to the companion. */

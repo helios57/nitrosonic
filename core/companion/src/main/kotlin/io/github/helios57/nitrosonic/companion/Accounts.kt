@@ -52,6 +52,7 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     agreed = dao.agreed().map { Parked.Agreed(it.kind, it.id, it.rev, it.atEpochMs, it.state, it.device) },
     offers = dao.offers().map { Parked.Offer(it.bookId, it.device, it.mediaId, it.positionMs, it.bookPositionMs, it.taken, it.atEpochMs) },
     state = dao.allState().filter { it.name in PERSONAL || it.name.startsWith(CLEARED) }.associate { it.name to it.value },
+    version = Parked.WITH_SUGGESTIONS,
   )
 
   private suspend fun clear() {
@@ -78,6 +79,10 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     parked.agreed.forEach { dao.agree(PlaceSyncEntity(it.kind, it.id, it.rev, it.at, it.state, it.device)) }
     parked.offers.forEach { dao.offer(PlaceOfferEntity(it.bookId, it.device, it.mediaId, it.positionMs, it.bookPositionMs, it.taken, it.at)) }
     parked.state.forEach { (name, value) -> dao.setState(CompanionStateEntity(name, value)) }
+    // Books were all there was to say no to. It is not taken for a yes to what came later, as in MIGRATION_15_16.
+    if (parked.version < Parked.WITH_SUGGESTIONS && OFF in parked.state) {
+      listOf(NO_SUGGESTIONS, NO_HISTORY).forEach { dao.setState(CompanionStateEntity(it, YES)) }
+    }
   }
 
   @Serializable
@@ -88,7 +93,12 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     val agreed: List<Agreed>,
     val offers: List<Offer>,
     val state: Map<String, String>,
+    val version: Int = 1,
   ) {
+    companion object {
+      const val WITH_SUGGESTIONS = 2
+    }
+
     @Serializable
     data class Progress(
       val mediaId: String,

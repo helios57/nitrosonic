@@ -60,6 +60,7 @@ class PlaceSync @Inject internal constructor(
 
   /** Keeps the places of two people on one phone apart. Needs no network, so it runs as soon as somebody signs in. */
   suspend fun signedInAs(user: String) {
+    session.arrived()
     lock.withLock { accounts.switchTo(user) }
   }
 
@@ -80,15 +81,19 @@ class PlaceSync @Inject internal constructor(
   }
 
   private suspend fun deleteFrom(client: CompanionClient, login: SubsonicCredentials) {
-    session.authorised(client, login) { client.deleteEverything(it) }
-    session.forgetKey()
-    database.withTransaction {
-      dao.clearAgreed()
-      dao.clearOffers()
-      dao.untellAllSongs()
-      dao.clearHeard()
-      listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST, Accounts.SONGS).forEach { dao.clearState(it) }
-      listOf(Accounts.OFF, Accounts.NO_SUGGESTIONS, Accounts.NO_HISTORY).forEach { dao.setState(CompanionStateEntity(it, Accounts.YES)) }
+    session.authorised(client, login) { key ->
+      // Whatever else is on its way finds its key worthless, and by the time it asks for a new one all is switched off.
+      session.ending {
+        client.deleteEverything(key)
+        database.withTransaction {
+          dao.clearAgreed()
+          dao.clearOffers()
+          dao.untellAllSongs()
+          dao.clearHeard()
+          listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST, Accounts.SONGS).forEach { dao.clearState(it) }
+          listOf(Accounts.OFF, Accounts.NO_SUGGESTIONS, Accounts.NO_HISTORY).forEach { dao.setState(CompanionStateEntity(it, Accounts.YES)) }
+        }
+      }
     }
   }
 
@@ -98,10 +103,12 @@ class PlaceSync @Inject internal constructor(
     try {
       // Without a companion there is nobody to wait for.
       if (dao.state(Accounts.LAST) != null) syncNow()
+      session.leave(credentials.load())
       (session.key ?: last)?.let { session.giveBack(it) }
     } catch (_: IOException) {
     } finally {
       withContext(NonCancellable) {
+        session.leave(credentials.load())
         session.forgetKey()
         dao.clearState(Accounts.INSTALL)
       }

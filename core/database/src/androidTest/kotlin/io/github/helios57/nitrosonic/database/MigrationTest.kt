@@ -763,6 +763,23 @@ class MigrationTest {
     }
   }
 
+  /** Whoever deleted everything from the server, or never wanted it, is not signed up for more by an update. */
+  @Test
+  fun theMoveToSixteenKeepsANo() {
+    for (off in listOf(true, false)) {
+      val name = "$TEST_DB-$off"
+      helper.createDatabase(name, 15).use { db ->
+        db.execSQL("INSERT INTO companion_state (name, value) VALUES ('owner', 'admin')")
+        if (off) db.execSQL("INSERT INTO companion_state (name, value) VALUES ('off', '1')")
+      }
+      helper.runMigrationsAndValidate(name, 16, true, MIGRATION_15_16).use { db ->
+        db.query("SELECT name FROM companion_state WHERE name IN ('no suggestions', 'no history') AND value = '1'").use { c ->
+          assertThat(c.count).describedAs("switched off: $off").isEqualTo(if (off) 2 else 0)
+        }
+      }
+    }
+  }
+
   @Test
   fun theMoveToSixteenAddsTheSongsTheCompanionWasToldAndTheOnesHeard() {
     seedVersionTen(TEST_DB)

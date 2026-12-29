@@ -55,6 +55,15 @@ class PlayHistoryTest {
     suggestions.prepare()
   }
 
+  @Test
+  fun withSuggestionsSwitchedOffWhatWaitedIsGoneToo(): Unit = runBlocking {
+    history.heard("a", now, skipped = false)
+    suggestions.setEnabled(false)
+    suggestions.setEnabled(true)
+    history.send()
+    assertThat(sent()).isEmpty()
+  }
+
   @After
   fun tearDown() {
     db.close()

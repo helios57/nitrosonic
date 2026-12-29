@@ -158,7 +158,8 @@ class SuggestionsJourneyTest {
     val found = LinkedHashSet<String>()
     // Right after signing in the app does not know yet that there is somebody to ask, and the title is not there.
     composeRule.waitUntil("suggestions", TIMEOUT_MS) {
-      runCatching { page.performScrollToNode(hasText("Suggestions for this playlist")) }.isSuccess && (described("Add Quiet").isNotEmpty() || described("Add Lively").isNotEmpty())
+      runCatching { page.performScrollToNode(hasText("Suggestions for this playlist")) }.isSuccess &&
+        (described("Add Quiet").isNotEmpty() || described("Add Lively").isNotEmpty())
     }
     // A screen at a time: only what is near the screen exists.
     repeat(MOST_SUGGESTIONS) {

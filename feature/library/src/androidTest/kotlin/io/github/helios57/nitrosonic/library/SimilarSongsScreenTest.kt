@@ -36,6 +36,7 @@ class SimilarSongsScreenTest {
 
   private val source = object : SimilarSongsSource {
     override val available = flowOf(true)
+    override val account = flowOf("somebody")
     override suspend fun similarTo(songId: String) = answer()
     override suspend fun play(songs: List<Song>, startIndex: Int) { done += "play ${songs.size} from $startIndex" }
     override suspend fun enqueue(songs: List<Song>) { done += "enqueue ${songs.map { it.id }}" }
