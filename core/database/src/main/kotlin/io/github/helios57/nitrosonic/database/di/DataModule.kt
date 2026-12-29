@@ -16,6 +16,7 @@ import io.github.helios57.nitrosonic.database.MIGRATION_11_12
 import io.github.helios57.nitrosonic.database.MIGRATION_12_13
 import io.github.helios57.nitrosonic.database.MIGRATION_13_14
 import io.github.helios57.nitrosonic.database.MIGRATION_14_15
+import io.github.helios57.nitrosonic.database.MIGRATION_15_16
 import io.github.helios57.nitrosonic.database.MIGRATION_6_7
 import io.github.helios57.nitrosonic.database.MIGRATION_7_8
 import io.github.helios57.nitrosonic.database.MIGRATION_8_9
@@ -88,6 +89,7 @@ object DataModule {
         MIGRATION_12_13,
         MIGRATION_13_14,
         MIGRATION_14_15,
+        MIGRATION_15_16,
       )
       // Pre-release only, and still needed. Versions 1 through 6 have no `Migration` between them
       // -- Plan 2 Tasks 4, 5 and 6 and Plan 3 Task 11 each bumped `version` and wrote none -- so a

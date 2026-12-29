@@ -4,10 +4,13 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.helios57.nitrosonic.database.entity.CompanionStateEntity
+import io.github.helios57.nitrosonic.database.entity.MusicSongRow
 import io.github.helios57.nitrosonic.database.entity.ParkedPlacesEntity
 import io.github.helios57.nitrosonic.database.entity.PlaceOfferEntity
 import io.github.helios57.nitrosonic.database.entity.PlaceSyncEntity
 import io.github.helios57.nitrosonic.database.entity.SongEntity
+import io.github.helios57.nitrosonic.database.entity.ToldSongEntity
+import io.github.helios57.nitrosonic.model.LibraryRole
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -42,6 +45,30 @@ interface CompanionDao {
 
   @Query("DELETE FROM companion_state WHERE name = :name")
   suspend fun clearState(name: String)
+
+  @Query(
+    "SELECT s.id, s.title, s.artistName, s.albumName, s.durationSeconds FROM songs s " +
+      "JOIN libraries l ON l.musicFolderId = s.libraryId WHERE l.role = :role",
+  )
+  suspend fun musicSongs(role: LibraryRole = LibraryRole.MUSIC): List<MusicSongRow>
+
+  @Query(
+    "SELECT s.id FROM songs s JOIN libraries l ON l.musicFolderId = s.libraryId " +
+      "WHERE l.role = :role AND s.userRating = :rating",
+  )
+  suspend fun musicRated(rating: Int, role: LibraryRole = LibraryRole.MUSIC): List<String>
+
+  @Query("SELECT * FROM told_songs")
+  suspend fun toldSongs(): List<ToldSongEntity>
+
+  @Upsert
+  suspend fun toldSongs(songs: List<ToldSongEntity>)
+
+  @Query("DELETE FROM told_songs WHERE id IN (:ids)")
+  suspend fun untellSongs(ids: List<String>)
+
+  @Query("DELETE FROM told_songs")
+  suspend fun untellAllSongs()
 
   @Upsert
   suspend fun offer(offer: PlaceOfferEntity)

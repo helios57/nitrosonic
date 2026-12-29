@@ -47,3 +47,22 @@ data class PlaceOfferEntity(
 /** Small facts about the companion that have to change together with the tables above. */
 @Entity(tableName = "companion_state")
 data class CompanionStateEntity(@PrimaryKey val name: String, val value: String)
+
+/** A song the companion was told about, and a number that changes with what it was told. */
+@Entity(tableName = "told_songs")
+data class ToldSongEntity(@PrimaryKey val id: String, val hash: Long)
+
+/** A song [account] heard or skipped, begun at [atEpochMs], for as long as the companion does not know. */
+@Entity(tableName = "heard_songs")
+data class HeardSongEntity(
+  @PrimaryKey(autoGenerate = true) val row: Long = 0,
+  val account: String,
+  val songId: String,
+  val atEpochMs: Long,
+  val skipped: Boolean,
+  val title: String,
+  val artist: String,
+)
+
+/** What the companion needs to know about a song. */
+data class MusicSongRow(val id: String, val title: String, val artistName: String?, val albumName: String?, val durationSeconds: Int)

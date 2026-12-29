@@ -126,12 +126,18 @@ class Accounts @Inject constructor(private val database: NitrosonicDatabase) {
     const val LAST = "last"
     const val INSTALL = "install"
 
+    /** Neither suggestions nor what they need. */
+    const val NO_SUGGESTIONS = "no suggestions"
+
+    /** Whose list of songs the companion was told, at which address, and the state it gave that. */
+    const val SONGS = "songs"
+
     /** Followed by a file: when its place was cleared here. The row that could say so is gone. */
     const val CLEARED = "cleared:"
 
     /** Android cannot read a row of more than two megabytes. */
     private const val PART_CHARS = 250_000
-    private val PERSONAL = setOf(EPOCH, SINCE, OFF, LAST)
+    private val PERSONAL = setOf(EPOCH, SINCE, OFF, LAST, NO_SUGGESTIONS)
 
     /** Names mean the same person however they are written: the music server does not tell them apart either. */
     fun accountOf(user: String) = user.trim().lowercase()

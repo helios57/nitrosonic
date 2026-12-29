@@ -762,4 +762,25 @@ class MigrationTest {
       assertThat(c.getLong(0)).isEqualTo(3_600_000L)
     }
   }
+
+  @Test
+  fun theMoveToSixteenAddsTheSongsTheCompanionWasToldAndTheOnesHeard() {
+    seedVersionTen(TEST_DB)
+
+    val db = helper.runMigrationsAndValidate(
+      TEST_DB, 16, true,
+      MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+    )
+
+    for (table in listOf("told_songs", "heard_songs")) {
+      db.query("SELECT COUNT(*) FROM $table").use { c ->
+        c.moveToFirst()
+        assertThat(c.getInt(0)).describedAs(table).isZero
+      }
+    }
+    db.query("SELECT positionMs FROM media_progress WHERE mediaId = 'chapter-14'").use { c ->
+      c.moveToFirst()
+      assertThat(c.getLong(0)).isEqualTo(3_600_000L)
+    }
+  }
 }

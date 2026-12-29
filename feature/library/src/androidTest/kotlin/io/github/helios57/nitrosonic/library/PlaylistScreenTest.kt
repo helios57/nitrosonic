@@ -403,6 +403,7 @@ class PlaylistScreenTest {
     val viewModel = PlaylistViewModel(source)
     val editor = PlaylistEditViewModel(NoPlaylistEdits)
     val playing = NowPlayingViewModel(MutableStateFlow(null))
+    val suggesting = PlaylistSuggestionsViewModel(NoSuggestions)
     composeRule.setContent {
       PlaylistScreen(
         playlistId = "p0",
@@ -412,6 +413,7 @@ class PlaylistScreenTest {
         editor = editor,
         viewModel = viewModel,
         playing = playing,
+        suggesting = suggesting,
       )
     }
     composeRule.onNodeWithText("Song 1").assertIsDisplayed()
@@ -466,6 +468,8 @@ class PlaylistScreenTest {
   private fun playlistScreen(uiState: PlaylistUiState) = PlaylistScreen(
     uiState = uiState,
     playingSongId = playing,
+    suggestions = null,
+    suggestionActions = SuggestionActions({}, {}, {}, {}, {}, {}),
     actions = PlaylistActions(
       onBack = { actions += "back" },
       onPlay = { actions += "playAll" },
@@ -524,8 +528,11 @@ class PlaylistScreenTest {
 }
 
 /** One playlist that is on the phone, and a server that is not there. Writes down what it is asked. */
-private class StoredPlaylistSource(private val playlist: Playlist, private val songs: List<Song>) :
-  PlaylistSource {
+internal class StoredPlaylistSource(
+  private val playlist: Playlist,
+  private val songs: List<Song>,
+  private val username: String? = null,
+) : PlaylistSource {
 
   val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -576,11 +583,11 @@ private class StoredPlaylistSource(private val playlist: Playlist, private val s
     calls += "resume"
   }
 
-  override suspend fun username(): String? = null
+  override suspend fun username(): String? = username
 }
 
 /** Changing playlists is `PlaylistEditDialogsTest`'s. */
-private object NoPlaylistEdits : PlaylistEditSource {
+internal object NoPlaylistEdits : PlaylistEditSource {
   override fun stored() = flowOf(StoredPlaylists(emptyList(), emptyMap()))
   override suspend fun username(): String? = null
   override suspend fun refresh() = Unit

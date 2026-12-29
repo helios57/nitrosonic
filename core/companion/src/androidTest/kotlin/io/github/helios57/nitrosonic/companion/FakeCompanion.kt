@@ -1,6 +1,7 @@
 package io.github.helios57.nitrosonic.companion
 
 import io.github.helios57.nitrosonic.network.SubsonicAuth
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -20,6 +21,15 @@ internal class FakeCompanion : AutoCloseable {
   var logins = 0
   val requests = mutableListOf<String>()
 
+  /** False: the version before suggestions. */
+  var suggests = true
+  var isReady = true
+  val parts = mutableListOf<SongsRequest>()
+  val questions = mutableListOf<SuggestRequest>()
+  val answers = mutableListOf<AnswerRequest>()
+  private val songs = mutableMapOf<String, Map<String, OwnSong>>()
+  private val states = mutableMapOf<String, String>()
+
   class Entry(val item: Item, val install: String)
 
   private val server = MockWebServer().apply {
@@ -38,6 +48,13 @@ internal class FakeCompanion : AutoCloseable {
     val old = people[user].orEmpty()
     people[user] = entries.mapValues { (key, item) -> Entry(item, old[key]?.install ?: "?") }.toMutableMap()
     epoch++
+  }
+
+  fun songs(user: String): Map<String, OwnSong> = synchronized(this) { songs[user].orEmpty() }
+
+  fun forgetSongs() = synchronized(this) {
+    songs.clear()
+    states.clear()
   }
 
   fun forgetKeys() = synchronized(this) { valid.clear() }
@@ -60,9 +77,14 @@ internal class FakeCompanion : AutoCloseable {
     val (user, install) = valid[key] ?: return MockResponse(code = 401)
     return when (path) {
       "sync" -> ok(json.encodeToString(sync(user, install, json.decodeFromString(request.body!!.utf8()))))
+      "songs" -> if (suggests) take(user, json.decodeFromString(unpacked(request))) else MockResponse(code = 404)
+      "suggest" -> if (suggests) suggest(user, json.decodeFromString(unpacked(request))) else MockResponse(code = 404)
+      "answer" -> MockResponse(code = 204).also { answers += json.decodeFromString<AnswerRequest>(request.body!!.utf8()) }
       "logout" -> MockResponse(code = 204).also { valid.remove(key) }
       "me/data" -> MockResponse(code = 204).also {
         people.remove(user)
+        songs.remove(user)
+        states.remove(user)
         valid.values.removeAll { it.first == user }
       }
       else -> MockResponse(code = 404)
@@ -84,6 +106,31 @@ internal class FakeCompanion : AutoCloseable {
     val new = entries.values.filter { !known || it.item.rev > request.since }.sortedBy { it.item.rev }
     val page = new.take(PAGE).map { it.item.copy(device = names[it.install].orEmpty(), mine = it.install == install) }
     return SyncResponse("$epoch.$user", page.lastOrNull()?.rev ?: request.since, new.size > PAGE, page)
+  }
+
+  private fun unpacked(request: RecordedRequest): String {
+    check(request.headers["Content-Encoding"] == "gzip")
+    return GZIPInputStream(request.body!!.toByteArray().inputStream()).bufferedReader().readText()
+  }
+
+  private fun take(user: String, part: SongsRequest): MockResponse {
+    parts += part
+    if (part.base != null && part.base != states[user]) return MockResponse(code = 409)
+    if (!part.last) return ok("{}")
+    val all = parts.filter { it.upload == part.upload }
+    val old = if (part.base == null) emptyMap() else songs[user].orEmpty()
+    val new = old - all.flatMap { it.removed }.toSet() + all.flatMap { it.songs }.associateBy { it.id }
+    songs[user] = new
+    states[user] = "state-${new.hashCode()}"
+    return ok("""{"state":"${states[user]}","songs":${new.size}}""")
+  }
+
+  /** The songs nobody asked about, in the order of their names. */
+  private fun suggest(user: String, question: SuggestRequest): MockResponse {
+    questions += question
+    val found = songs[user].orEmpty().keys.sorted().filter { it !in question.seeds && it !in question.leaveOut }
+    val answer = SuggestResponse(states[user], isReady, found.take(question.count).map { Suggested(it, question.seeds.take(2)) })
+    return ok(json.encodeToString(answer))
   }
 
   private fun ok(body: String) = MockResponse(code = 200, body = body)

@@ -1,7 +1,9 @@
 package io.github.helios57.nitrosonic.companion
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.Serializable
@@ -55,6 +57,39 @@ internal data class Item(
 @Serializable
 internal data class SyncResponse(val epoch: String, val rev: Long, val more: Boolean, val items: List<Item>)
 
+@Serializable
+internal data class OwnSong(val id: String, val title: String, val artist: String, val album: String, val seconds: Double)
+
+/** A part of the list of songs here. Without [base] it is the whole list, with it what changed since that state. */
+@Serializable
+internal data class SongsRequest(
+  val upload: String,
+  val base: String?,
+  val songs: List<OwnSong>,
+  val removed: List<String>,
+  val last: Boolean,
+)
+
+@Serializable internal data class SongsResponse(val state: String? = null)
+
+@Serializable
+internal data class SuggestRequest(
+  val seeds: List<String>,
+  val list: String?,
+  val leaveOut: List<String>,
+  val direction: String?,
+  val count: Int,
+)
+
+@Serializable internal data class Suggested(val id: String, val because: List<String> = emptyList())
+
+@Serializable
+internal data class SuggestResponse(val state: String? = null, val ready: Boolean = true, val songs: List<Suggested> = emptyList())
+
+/** @param yes null takes the answer back. */
+@Serializable
+internal data class AnswerRequest(val list: String, val song: String, val yes: Boolean?, val title: String, val artist: String)
+
 @Serializable private data class Info(val service: String = "", val api: Int = 0)
 
 /** The companion answered, and the answer was no. */
@@ -85,6 +120,16 @@ internal class CompanionClient(serverUrl: String, private val http: OkHttpClient
   suspend fun sync(key: String, request: SyncRequest): SyncResponse =
     decode(call("POST", "sync", key, body(json.encodeToString(request))))
 
+  suspend fun songs(key: String, request: SongsRequest): SongsResponse =
+    decode(call("POST", "songs", key, packed(json.encodeToString(request)), PACKED))
+
+  suspend fun suggest(key: String, request: SuggestRequest): SuggestResponse =
+    decode(call("POST", "suggest", key, packed(json.encodeToString(request)), PACKED))
+
+  suspend fun answer(key: String, request: AnswerRequest) {
+    call("POST", "answer", key, body(json.encodeToString(request)))
+  }
+
   suspend fun logout(key: String) {
     call("POST", "logout", key, body(""))
   }
@@ -99,10 +144,11 @@ internal class CompanionClient(serverUrl: String, private val http: OkHttpClient
     throw IOException("The companion answered something else")
   }
 
-  private suspend fun call(method: String, path: String, key: String? = null, body: RequestBody? = null): String {
+  private suspend fun call(method: String, path: String, key: String? = null, body: RequestBody? = null, encoding: String? = null): String {
     val url = base?.newBuilder(path)?.build() ?: throw IOException("Not an address")
     val request = Request.Builder().url(url).method(method, body)
     key?.let { request.header("Authorization", "Bearer $it") }
+    encoding?.let { request.header("Content-Encoding", it) }
     return runInterruptible(Dispatchers.IO) {
       http.newCall(request.build()).execute().use { answer ->
         if (!answer.isSuccessful) throw RefusedException(answer.code)
@@ -117,7 +163,15 @@ internal class CompanionClient(serverUrl: String, private val http: OkHttpClient
     const val API = 1
     private const val MAX_BYTES = 4_000_000L
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
-    private fun body(text: String) = text.toRequestBody("application/json".toMediaType())
+    private const val PACKED = "gzip"
+    private val JSON_TYPE = "application/json".toMediaType()
+    private fun body(text: String) = text.toRequestBody(JSON_TYPE)
+
+    private fun packed(text: String): RequestBody {
+      val bytes = ByteArrayOutputStream()
+      GZIPOutputStream(bytes).bufferedWriter().use { it.write(text) }
+      return bytes.toByteArray().toRequestBody(JSON_TYPE)
+    }
 
     /** Follows no redirect: a login is for the address it was meant for. */
     private val shared = OkHttpClient.Builder().followRedirects(false).callTimeout(20, TimeUnit.SECONDS)

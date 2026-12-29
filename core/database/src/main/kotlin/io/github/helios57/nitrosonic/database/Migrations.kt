@@ -265,3 +265,15 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     )
   }
 }
+
+/** What the companion was told about the songs here, and what was heard and it was not told yet. */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    db.execSQL("CREATE TABLE IF NOT EXISTS `told_songs` (`id` TEXT NOT NULL, `hash` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+    db.execSQL(
+      "CREATE TABLE IF NOT EXISTS `heard_songs` (`row` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`account` TEXT NOT NULL, `songId` TEXT NOT NULL, `atEpochMs` INTEGER NOT NULL, `skipped` INTEGER NOT NULL, " +
+        "`title` TEXT NOT NULL, `artist` TEXT NOT NULL)",
+    )
+  }
+}

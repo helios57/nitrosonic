@@ -1,10 +1,6 @@
 package io.github.helios57.nitrosonic.companion
 
-import android.content.Context
-import android.os.Build
-import android.provider.Settings
 import androidx.room.withTransaction
-import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.helios57.nitrosonic.database.AudiobookRepository
 import io.github.helios57.nitrosonic.database.CredentialStore
 import io.github.helios57.nitrosonic.database.NitrosonicDatabase
@@ -18,12 +14,9 @@ import io.github.helios57.nitrosonic.media.BookPlaces
 import io.github.helios57.nitrosonic.media.LoadedFile
 import io.github.helios57.nitrosonic.model.BookSettings
 import io.github.helios57.nitrosonic.model.Song
-import io.github.helios57.nitrosonic.network.SubsonicAuth
 import io.github.helios57.nitrosonic.model.SubsonicCredentials
 import java.io.IOException
-import java.security.SecureRandom
 import java.time.Clock
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -36,9 +29,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
-/** How the last exchange went. */
-enum class SyncOutcome { SIGNED_OUT, SWITCHED_OFF, NO_COMPANION, UNREACHABLE, REFUSED, DEVICE_SIGNED_OUT, DONE }
-
 /**
  * Exchanges places in books, bookmarks and book settings with the companion service.
  *
@@ -46,46 +36,25 @@ enum class SyncOutcome { SIGNED_OUT, SWITCHED_OFF, NO_COMPANION, UNREACHABLE, RE
  * decision between two places is made here, where it is known whether somebody really listened. See [judge].
  */
 @Singleton
-class PlaceSync internal constructor(
+class PlaceSync @Inject internal constructor(
   private val database: NitrosonicDatabase,
   private val books: AudiobookRepository,
   private val credentials: CredentialStore,
   private val accounts: Accounts,
   private val places: BookPlaces,
   private val clock: Clock,
-  private val deviceName: String,
-  private val clientFor: (String) -> CompanionClient,
+  private val session: CompanionSession,
 ) {
-
-  @Inject
-  internal constructor(
-    @ApplicationContext context: Context,
-    database: NitrosonicDatabase,
-    books: AudiobookRepository,
-    credentials: CredentialStore,
-    accounts: Accounts,
-    places: BookPlaces,
-    clock: Clock,
-  ) : this(database, books, credentials, accounts, places, clock, nameOf(context), { CompanionClient(it) })
 
   private val dao get() = database.companionDao()
   private val lock = Mutex()
-
-  /** In memory only. After a restart the app signs in again by itself. */
-  private var key: Pair<SubsonicCredentials, String>? = null
-
-  /** The server that was asked for a companion, the answer, and when that was. */
-  private var found: Triple<String, Boolean, Long>? = null
-
-  /** A login the music server refused, and when. Asking on with it would lock out this person's other devices. */
-  private var refused: Pair<SubsonicCredentials, Long>? = null
 
   suspend fun syncNow(): SyncOutcome = lock.withLock {
     val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
     accounts.switchTo(login.username)
     noteCleared()
     if (dao.state(Accounts.OFF) != null) return SyncOutcome.SWITCHED_OFF
-    attempt { client -> exchange(client, login) }
+    session.attempt { client -> exchange(client, login) }
   }
 
   /** Keeps the places of two people on one phone apart. Needs no network, so it runs as soon as somebody signs in. */
@@ -106,90 +75,39 @@ class PlaceSync internal constructor(
   /** Removes everything of this person from the companion and stops sending. What is on this phone stays. */
   suspend fun deleteFromCompanion(): SyncOutcome = lock.withLock {
     val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
-    attempt { client ->
-      authorised(client, login) { client.deleteEverything(it) }
-      key = null
+    session.attempt { client ->
+      session.authorised(client, login) { client.deleteEverything(it) }
+      session.forgetKey()
       database.withTransaction {
         dao.clearAgreed()
         dao.clearOffers()
-        listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST).forEach { dao.clearState(it) }
-        dao.setState(CompanionStateEntity(Accounts.OFF, "1"))
+        dao.untellAllSongs()
+        listOf(Accounts.EPOCH, Accounts.SINCE, Accounts.LAST, Accounts.SONGS).forEach { dao.clearState(it) }
+        listOf(Accounts.OFF, Accounts.NO_SUGGESTIONS).forEach { dao.setState(CompanionStateEntity(it, "1")) }
       }
     }
   }
 
   /** Before the login goes: sends what is left and gives the key back. The next to sign in is another device to the companion. */
   suspend fun signOut() {
-    val last = key
+    val last = session.key
     try {
       // Without a companion there is nobody to wait for.
-      if (dao.state(Accounts.LAST) != null) {
-        syncNow()
-        (key ?: last)?.let { (login, value) -> clientFor(login.baseUrl).logout(value) }
-      }
+      if (dao.state(Accounts.LAST) != null) syncNow()
+      (session.key ?: last)?.let { session.giveBack(it) }
     } catch (_: IOException) {
     } finally {
       withContext(NonCancellable) {
-        key = null
+        session.forgetKey()
         dao.clearState(Accounts.INSTALL)
       }
     }
   }
 
-  private suspend fun attempt(block: suspend (CompanionClient) -> Unit): SyncOutcome {
-    val login = credentials.load() ?: return SyncOutcome.SIGNED_OUT
-    val client = clientFor(login.baseUrl)
-    return try {
-      if (!isThere(client, login.baseUrl)) return SyncOutcome.NO_COMPANION
-      block(client)
-      SyncOutcome.DONE
-    } catch (e: RefusedException) {
-      when {
-        e.status == 403 -> SyncOutcome.DEVICE_SIGNED_OUT
-        e.status >= 500 -> SyncOutcome.UNREACHABLE
-        else -> SyncOutcome.REFUSED
-      }
-    } catch (_: IOException) {
-      SyncOutcome.UNREACHABLE
-    }
-  }
-
-  private suspend fun isThere(client: CompanionClient, server: String): Boolean {
-    found?.let { (asked, answer, at) ->
-      if (asked == server && (answer || abs(clock.millis() - at) < ASK_AGAIN_MS)) return answer
-    }
-    return client.isThere().also { found = Triple(server, it, clock.millis()) }
-  }
-
-  private suspend fun <T> authorised(client: CompanionClient, login: SubsonicCredentials, block: suspend (String) -> T): T {
-    key?.takeIf { it.first == login }?.let { (_, value) ->
-      try {
-        return block(value)
-      } catch (e: RefusedException) {
-        if (e.status != 401) throw e
-      }
-    }
-    refused?.let { (tried, at) ->
-      if (tried == login && abs(clock.millis() - at) < ASK_AGAIN_MS) throw RefusedException(401)
-    }
-    val salt = ByteArray(12).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
-    val install = dao.state(Accounts.INSTALL)
-      ?: UUID.randomUUID().toString().also { dao.setState(CompanionStateEntity(Accounts.INSTALL, it)) }
-    val answer = try {
-      client.login(LoginRequest(login.username, SubsonicAuth.token(login.password, salt), salt, install, deviceName))
-    } catch (e: RefusedException) {
-      if (e.status == 401) refused = login to clock.millis()
-      throw e
-    }
-    refused = null
-    key = login to answer.key
-    return block(answer.key)
-  }
-
   private suspend fun exchange(client: CompanionClient, login: SubsonicCredentials) {
     suspend fun ask(changes: List<Change>): SyncResponse {
       val request = SyncRequest(clock.millis(), dao.state(Accounts.EPOCH), dao.state(Accounts.SINCE)?.toLong() ?: 0, changes)
-      return authorised(client, login) { client.sync(it, request) }.also { take(it) }
+      return session.authorised(client, login) { client.sync(it, request) }.also { take(it) }
     }
 
     do { val answer = ask(emptyList()) } while (answer.more)
@@ -405,7 +323,6 @@ class PlaceSync internal constructor(
 
   internal companion object {
     const val WORTH_OFFERING_MS = 60_000L
-    private const val ASK_AGAIN_MS = 60 * 60_000L
 
     /** With the longest entries still well under the companion's limit of a megabyte. */
     private const val CHANGES_AT_ONCE = 200
@@ -413,9 +330,5 @@ class PlaceSync internal constructor(
     private const val MAX_ID = 300
     private const val MAX_DATA = 2_000
     private const val MAX_REF = 1_000
-
-    /** The name its owner gave the device, which is how the others will call it. */
-    private fun nameOf(context: Context): String =
-      Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL
   }
 }

@@ -172,13 +172,32 @@ fun PlaylistScreen(
   modifier: Modifier = Modifier,
   viewModel: PlaylistViewModel = hiltViewModel(),
   playing: NowPlayingViewModel = hiltViewModel(),
+  suggesting: PlaylistSuggestionsViewModel = hiltViewModel(),
 ) {
   LaunchedEffect(playlistId) { viewModel.open(playlistId) }
-  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val current by viewModel.uiState.collectAsStateWithLifecycle()
+  val uiState = current.onScreenOf(playlistId)
   val playingSongId by playing.songId.collectAsStateWithLifecycle()
+  val suggestions by suggesting.uiState.collectAsStateWithLifecycle()
+
+  // Only where a song could be added: to one's own, as the server has it, and with something in it to go by.
+  val open = (uiState as? PlaylistUiState.Content)?.takeIf { it.canEdit && !it.fromKept && it.songs.isNotEmpty() }
+  LaunchedEffect(playlistId, open != null) {
+    if (open != null) suggesting.open(open.playlist, open.songs) else suggesting.close()
+  }
+  LaunchedEffect(open?.songs) { open?.let { suggesting.songsAre(it.songs) } }
 
   PlaylistScreen(
-    uiState = uiState.onScreenOf(playlistId),
+    uiState = uiState,
+    suggestions = suggestions?.takeIf { open != null && it.playlistId == playlistId },
+    suggestionActions = SuggestionActions(
+      onLean = suggesting::lean,
+      onAdd = suggesting::add,
+      onRefuse = suggesting::refuse,
+      onUndo = suggesting::undo,
+      onPlay = { suggesting.play(it); onOpenPlayer() },
+      onRetry = suggesting::retry,
+    ),
     playingSongId = playingSongId,
     actions = PlaylistActions(
       onBack = onBack,
@@ -230,6 +249,8 @@ internal fun PlaylistScreen(
   uiState: PlaylistUiState,
   playingSongId: String?,
   actions: PlaylistActions,
+  suggestions: PlaylistSuggestionsUiState?,
+  suggestionActions: SuggestionActions,
   modifier: Modifier = Modifier,
 ) {
   val content = uiState as? PlaylistUiState.Content
@@ -291,6 +312,7 @@ internal fun PlaylistScreen(
             onClick = { actions.songs.onClick(index) },
           )
         }
+        suggestionItems(suggestions, suggestionActions)
       }
     }
   }

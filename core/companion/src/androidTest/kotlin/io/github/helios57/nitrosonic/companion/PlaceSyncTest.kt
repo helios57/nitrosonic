@@ -64,7 +64,9 @@ class PlaceSyncTest {
     val books = AudiobookRepository(db.audiobookDao(), db.mediaProgressDao(), db.bookSettingsDao(), Clock.systemUTC())
     val snapshot = AudiobookSnapshot(books, db.mediaProgressDao(), db.bookSettingsDao())
     val places = BookPlaces(ProgressGate(), snapshot)
-    val sync = PlaceSync(db, books, credentials, Accounts(db), places, Clock.systemUTC(), name) { CompanionClient(it) }
+    val session = CompanionSession(db, credentials, Clock.systemUTC(), name) { CompanionClient(it) }
+    val sync = PlaceSync(db, books, credentials, Accounts(db), places, Clock.systemUTC(), session)
+    val suggestions = Suggestions(db, credentials, session, Clock.systemUTC())
     val dao get() = db.companionDao()
 
     suspend fun signIn(user: String = "admin") = credentials.save(SubsonicCredentials(url, user, "testpass"))
@@ -458,6 +460,31 @@ class PlaceSyncTest {
     a.exchange()
     b.exchange()
     assertThat(b.place()).isEqualTo("part-1" to 10_000L)
+  }
+
+  @Test
+  fun aKeyThatOnlySuggestionsUsedIsGivenBackToo(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    a.sync.setEnabled(false)
+    assertThat(a.suggestions.suggest(listOf("tune"), null)).isNotNull
+    a.sync.signOut()
+    assertThat(fake!!.requests.last()).contains("logout")
+  }
+
+  @Test
+  fun afterDeletingNothingIsAskedAndNothingTold(): Unit = runBlocking {
+    assumeTrue(fake != null)
+    val a = phone("A")
+    assertThat(a.suggestions.suggest(listOf("tune"), null)).isNotNull
+    assertThat(a.sync.deleteFromCompanion()).isEqualTo(SyncOutcome.DONE)
+    assertThat(a.dao.toldSongs()).isEmpty()
+    assertThat(a.suggestions.suggest(listOf("tune"), null)).isNull()
+    assertThat(fake!!.songs("admin")).isEmpty()
+
+    a.suggestions.setEnabled(true)
+    assertThat(a.suggestions.suggest(listOf("tune"), null)).isNotNull
+    assertThat(fake.songs("admin").keys).containsExactly("tune")
   }
 
   @Test

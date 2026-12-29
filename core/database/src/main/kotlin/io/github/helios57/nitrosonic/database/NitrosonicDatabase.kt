@@ -21,6 +21,7 @@ import io.github.helios57.nitrosonic.database.entity.BookmarkEntity
 import io.github.helios57.nitrosonic.database.entity.ChapterEntity
 import io.github.helios57.nitrosonic.database.entity.ChapterScanEntity
 import io.github.helios57.nitrosonic.database.entity.CompanionStateEntity
+import io.github.helios57.nitrosonic.database.entity.HeardSongEntity
 import io.github.helios57.nitrosonic.database.entity.LibraryEntity
 import io.github.helios57.nitrosonic.database.entity.MediaProgressEntity
 import io.github.helios57.nitrosonic.database.entity.OfflinePlaylistEntity
@@ -34,6 +35,7 @@ import io.github.helios57.nitrosonic.database.entity.PlaylistSongEntity
 import io.github.helios57.nitrosonic.database.entity.SongEntity
 import io.github.helios57.nitrosonic.database.entity.SongPlayEntity
 import io.github.helios57.nitrosonic.database.entity.SyncWatermarkEntity
+import io.github.helios57.nitrosonic.database.entity.ToldSongEntity
 
 /**
  * Version 1 through Task 3; Task 4 took it to version 2 by adding `libraries`; Task 5 took it to
@@ -74,7 +76,7 @@ import io.github.helios57.nitrosonic.database.entity.SyncWatermarkEntity
  * playlists.
  *
  * Version 12 adds `song_plays`; see [MIGRATION_11_12]. Version 13 adds `bookmarks`.
- * Version 15 adds the four tables of [MIGRATION_14_15].
+ * Version 15 adds the four tables of [MIGRATION_14_15], version 16 the two of [MIGRATION_15_16].
  */
 @Database(
   entities = [
@@ -98,8 +100,10 @@ import io.github.helios57.nitrosonic.database.entity.SyncWatermarkEntity
     ParkedPlacesEntity::class,
     PlaceOfferEntity::class,
     CompanionStateEntity::class,
+    ToldSongEntity::class,
+    HeardSongEntity::class,
   ],
-  version = 15,
+  version = 16,
   exportSchema = true,
 )
 abstract class NitrosonicDatabase : RoomDatabase() {
