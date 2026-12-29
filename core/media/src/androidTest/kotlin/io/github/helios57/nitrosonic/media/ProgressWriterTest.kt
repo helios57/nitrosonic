@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -642,6 +643,49 @@ class ProgressWriterTest {
     // ...and closing the service does not stamp it either.
     harness.onMain { subject.flushBlocking() }
     assertThat(find("ticked")!!.lastPlayedAtEpochMs).isEqualTo(FIXED_NOW_MS)
+    harness.onMain { subject.stop() }
+  }
+
+  /**
+   * A player corrects its position by what the audio output had left, a moment after the pause. Written down as
+   * something heard just now, it made this phone the last one to be heard, and the place another device had gone on
+   * to meanwhile was thrown away there and here.
+   */
+  @Test
+  fun aPlaceThatSettlesAfterThePauseKeepsTheTimeOfThePause() {
+    var nowMs = FIXED_NOW_MS
+    val moving = object : Clock() {
+      override fun instant(): Instant = Instant.ofEpochMilli(nowMs)
+      override fun getZone(): ZoneId = ZoneOffset.UTC
+      override fun withZone(zone: ZoneId?): Clock = this
+    }
+    val harness = preparedButNotPlaying(songs[0])
+    var settledBy = 0L
+    val settling = object : ForwardingPlayer(harness.player) {
+      override fun getCurrentPosition(): Long = super.getCurrentPosition() + settledBy
+    }
+    val subject = ProgressWriter(settling, dao, moving, scope)
+    harness.onMain {
+      harness.player.seekTo(2_000L)
+      subject.start()
+      subject.onIsPlayingChanged(false)
+      settledBy = 150L
+    }
+    awaitRow("ticked") { it.positionMs == 2_000L }
+    nowMs += 3_000L
+    assertThat(awaitRow("ticked", TICKER_TIMEOUT_MS) { it.positionMs == 2_150L }.lastPlayedAtEpochMs).isEqualTo(FIXED_NOW_MS)
+
+    // The service may end before a tick has seen it.
+    harness.onMain {
+      settledBy = 200L
+      subject.flushBlocking()
+    }
+    assertThat(row("ticked").positionMs).isEqualTo(2_200L)
+    assertThat(row("ticked").lastPlayedAtEpochMs).isEqualTo(FIXED_NOW_MS)
+
+    // Moving a paused book is something else: that was somebody's choice, and just now.
+    harness.onMain { harness.player.seekTo(4_000L) }
+    assertThat(awaitRow("ticked", TICKER_TIMEOUT_MS) { it.positionMs == 4_200L }.lastPlayedAtEpochMs).isEqualTo(nowMs)
     harness.onMain { subject.stop() }
   }
 

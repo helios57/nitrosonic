@@ -126,6 +126,9 @@ class ProgressWriter(
   private var lastPlace: Place? = null
   private var lastPlaceAtEpochMs: Long? = null
 
+  /** Whether somebody moved the place since [lastPlace], as opposed to the player correcting it. */
+  private var moved = false
+
   private var ticker: Job? = null
 
   fun start() {
@@ -140,7 +143,8 @@ class ProgressWriter(
         // Nor has a song: it starts from the beginning whatever its row says, and every one of
         // these writes made the whole audiobook snapshot be read and built again, screen off or not.
         if (isMusic(player.currentMediaItem)) continue
-        if (player.isPlaying || currentPlace() != lastPlace) captureCurrent(finished = false)
+        if (player.isPlaying) captureCurrent(finished = false)
+        else if (currentPlace() != lastPlace) captureCurrent(finished = false, at = settledSince() ?: clock.millis())
       }
     }
   }
@@ -197,6 +201,7 @@ class ProgressWriter(
     reason: Int,
   ) {
     if (reason == Player.DISCONTINUITY_REASON_SILENCE_SKIP) return
+    moved = true
     // One null check and not two: `mediaItem?.mediaId ?: return` reads the same but emits a second
     // branch on `mediaId`, which is non-null on every `MediaItem` and so can never take its other
     // arm. An uncoverable branch is not safety -- it is a reader's false impression that the case
@@ -230,6 +235,7 @@ class ProgressWriter(
     if (restored) {
       lastPlace = currentPlace()
       lastPlaceAtEpochMs = null
+      moved = false
     } else {
       captureCurrent(finished = false)
     }
@@ -251,11 +257,14 @@ class ProgressWriter(
   fun flushBlocking() {
     val current = player.currentMediaItem ?: return
     val place = Place(current.mediaId, player.currentPosition)
-    val unmoved = !player.isPlaying && place == lastPlace
     // Unmoved is written again all the same, because the write [captureCurrent] launched may be
     // about to be cancelled with [scope] -- but with the time of *that* look, not of this one. And
     // a queue that was only ever restored has no such time and nothing to write.
-    val at = if (unmoved) lastPlaceAtEpochMs ?: return else clock.millis()
+    val at = when {
+      player.isPlaying -> clock.millis()
+      place == lastPlace -> lastPlaceAtEpochMs ?: return
+      else -> settledSince() ?: clock.millis()
+    }
     val gainDb = gainDbOf(current)
     runBlocking { write(place.mediaId, place.positionMs, finished = false, gainDb, at) }
   }
@@ -347,15 +356,23 @@ class ProgressWriter(
    * The read is outside the coroutine on purpose: it has to happen on the thread this callback
    * arrived on, and by the time a launched coroutine ran the player could be somewhere else.
    */
-  private fun captureCurrent(finished: Boolean) {
+  private fun captureCurrent(finished: Boolean, at: Long = clock.millis()) {
     val current = player.currentMediaItem ?: return
     val positionMs = player.currentPosition
-    val at = clock.millis()
     lastPlace = Place(current.mediaId, positionMs)
     lastPlaceAtEpochMs = at
+    moved = false
     val gainDb = gainDbOf(current)
     scope.launch { write(current.mediaId, positionMs, finished, gainDb, at) }
   }
+
+  /**
+   * When a player that stands still was paused, if all that changed since is its own correction of the position, some
+   * hundred milliseconds after the pause. Nobody heard anything then, and a new time would say so: this phone would
+   * count as the last one heard, and win against a device where the book really went on.
+   */
+  private fun settledSince(): Long? =
+    lastPlaceAtEpochMs.takeIf { !moved && player.currentMediaItem?.mediaId == lastPlace?.mediaId }
 
   private fun currentPlace(): Place? =
     player.currentMediaItem?.let { Place(it.mediaId, player.currentPosition) }
