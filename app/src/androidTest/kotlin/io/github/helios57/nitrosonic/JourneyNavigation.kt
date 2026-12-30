@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -136,6 +137,19 @@ internal fun ComposeTestRule.reachLibraryScreen(
 
 private fun ComposeTestRule.asksWhatLibrariesAreFor(): Boolean =
   onAllNodesWithContentDescription(MUSIC_IS_MUSIC).fetchSemanticsNodes().isNotEmpty()
+
+/**
+ * Taps one of the two buttons under a library's name, and waits until it is the selected one.
+ *
+ * It is selected once the answer is stored and read back, on a thread Compose does not wait for:
+ * asking right after the tap is a race, and on a slow machine it was lost.
+ */
+internal fun ComposeTestRule.tagLibrary(button: String) {
+  onNodeWithContentDescription(button).performClick()
+  waitUntil("\"$button\" to be selected", JOURNEY_TIMEOUT_MILLIS) {
+    onAllNodes(hasContentDescription(button) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+  }
+}
 
 /** The real singleton [SyncWatermarkDao] the app itself syncs through. */
 internal fun journeyWatermarkDao(): SyncWatermarkDao =

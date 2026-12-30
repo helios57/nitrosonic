@@ -184,8 +184,8 @@ class StoreScreenshotsTest {
     capture(output, "02-choose-what-each-library-is-for")
 
     // ---- 3. Browse the first library --------------------------------------------------------
-    composeRule.onNodeWithContentDescription(MUSIC_IS_MUSIC).performClick().assertIsSelected()
-    composeRule.onNodeWithContentDescription(AUDIOBOOKS_IS_AUDIOBOOKS).performClick().assertIsSelected()
+    composeRule.tagLibrary(MUSIC_IS_MUSIC)
+    composeRule.tagLibrary(AUDIOBOOKS_IS_AUDIOBOOKS)
     composeRule.onNodeWithText(CONTINUE_LABEL).performClick()
 
     await(SYNC_TIMEOUT_MILLIS, "the library screen's $SHUFFLE_LABEL button") {

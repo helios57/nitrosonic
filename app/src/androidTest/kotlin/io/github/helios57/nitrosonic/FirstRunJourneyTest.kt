@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -214,7 +213,7 @@ class FirstRunJourneyTest {
    * `libraryRepository.setRole(musicFolderId, LibraryRole.MUSIC)` (role hardcoded) and the two
    * role literals of the buttons in `SetupScreen` swapped left every test in both tiers green.
    *
-   * Each tap also asserts [assertIsSelected] on the button just clicked: the two `selected =`
+   * Each tap also waits for `selected` on the button just clicked: the two `selected =`
    * predicates are the user's only feedback on which role is recorded, and were
    * previously unobserved by any test -- a mutant that swapped them would light up the *other*
    * chip than the one tapped, inviting a user to "correct" it by hand and genuinely mis-tag the
@@ -246,7 +245,7 @@ class FirstRunJourneyTest {
    *    `"Setup complete"` assertion, so from `5aec4d4` onwards the strongest assertion in this
    *    class -- the two-disjoint-observation proof that a tag reached the database at all -- was
    *    not executing. It does not depend on navigation in any way (every role is written by the
-   *    chip taps, each of which is already confirmed by `assertIsSelected`), so nothing downstream
+   *    chip taps, each of which is already confirmed by `tagLibrary`), so nothing downstream
    *    can take it down with it again.
    */
   @Test
@@ -255,23 +254,23 @@ class FirstRunJourneyTest {
 
     // First round: each library tagged to match its own name -- the first of two disjoint
     // observations of each id's role.
-    composeRule.onNodeWithContentDescription(MUSIC_IS_MUSIC).performClick().assertIsSelected()
-    composeRule.onNodeWithContentDescription(AUDIOBOOKS_IS_AUDIOBOOKS).performClick().assertIsSelected()
+    composeRule.tagLibrary(MUSIC_IS_MUSIC)
+    composeRule.tagLibrary(AUDIOBOOKS_IS_AUDIOBOOKS)
     val afterNameMatchingTaps = readPersistedLibraries()
     assertEquals(LibraryRole.MUSIC, afterNameMatchingTaps.single { it.id == MUSIC_LIBRARY_ID }.role)
     assertEquals(LibraryRole.AUDIOBOOKS, afterNameMatchingTaps.single { it.id == AUDIOBOOKS_LIBRARY_ID }.role)
 
     // Second, final round: each library re-tagged the opposite way -- the second, disjoint
     // observation of the same two ids, and the state this test's other assertions build on.
-    composeRule.onNodeWithContentDescription(MUSIC_IS_AUDIOBOOKS).performClick().assertIsSelected()
-    composeRule.onNodeWithContentDescription(AUDIOBOOKS_IS_MUSIC).performClick().assertIsSelected()
+    composeRule.tagLibrary(MUSIC_IS_AUDIOBOOKS)
+    composeRule.tagLibrary(AUDIOBOOKS_IS_MUSIC)
 
     // The read-back that actually proves it: reached through the real LibraryRepository, the
     // same singleton the app's own SetupViewModel and its @Inject-constructed SetupLibrarySink
     // write through -- not through what the screen merely displays.
     //
     // Taken *before* Continue on purpose (N-1, see this test's own doc). Both roles are already
-    // written at this point -- each tap above was confirmed by assertIsSelected, and that chip's
+    // written at this point -- each tap above waited for its chip to be selected, and that chip's
     // `selected` predicate reads the library's persisted role back out of SetupViewModel's own
     // `tagging()` refresh -- so this observation owes nothing to navigation, and no later
     // assertion about where the app went next can stop it from running.
