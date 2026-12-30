@@ -6,6 +6,7 @@ import io.github.helios57.nitrosonic.ui.navigation.WaveEditorRoute
 import io.github.helios57.nitrosonic.ui.navigation.WavesRoute
 import io.github.helios57.nitrosonic.ui.navigation.AlbumRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookRoute
+import io.github.helios57.nitrosonic.ui.navigation.BookSeriesRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookshelfRoute
 import io.github.helios57.nitrosonic.ui.navigation.FolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.LibraryRoute
@@ -38,6 +39,8 @@ class TopLevelDestinationTest {
     assertThat(selectedTab(listOf(LibraryRoute, FolderRoute(""), FolderRoute("A"), FolderRoute("A/B"))))
       .isEqualTo(TopLevelDestination.Folders)
     assertThat(selectedTab(listOf(LibraryRoute, BookshelfRoute, BookRoute("b1"))))
+      .isEqualTo(TopLevelDestination.Books)
+    assertThat(selectedTab(listOf(LibraryRoute, BookshelfRoute, BookSeriesRoute("foxes"))))
       .isEqualTo(TopLevelDestination.Books)
     assertThat(selectedTab(listOf(LibraryRoute, PlaylistsRoute, PlaylistFolderRoute("Series"))))
       .isEqualTo(TopLevelDestination.Playlists)

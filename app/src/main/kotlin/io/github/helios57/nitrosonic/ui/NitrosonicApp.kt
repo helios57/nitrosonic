@@ -38,6 +38,7 @@ import io.github.helios57.nitrosonic.castpicker.CastPickerSheet
 import io.github.helios57.nitrosonic.castpicker.CastViewModel
 import io.github.helios57.nitrosonic.book.BookPlayerScreen
 import io.github.helios57.nitrosonic.book.BookScreen
+import io.github.helios57.nitrosonic.book.BookSeriesScreen
 import io.github.helios57.nitrosonic.book.BookshelfScreen
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicSpacing
@@ -72,6 +73,7 @@ import io.github.helios57.nitrosonic.ui.navigation.AlbumRoute
 import io.github.helios57.nitrosonic.ui.navigation.ArtistRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookPlayerRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookRoute
+import io.github.helios57.nitrosonic.ui.navigation.BookSeriesRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookshelfRoute
 import io.github.helios57.nitrosonic.ui.navigation.FolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.LibraryRoute
@@ -496,7 +498,19 @@ private fun NitrosonicNavigation(
             )
           }
           entry<BookshelfRoute> {
-            BookshelfScreen(onBookClick = { backStack.open(BookRoute(it)) }, onOpenPlayer = { openPlayer() })
+            BookshelfScreen(
+              onBookClick = { backStack.open(BookRoute(it)) },
+              onSeriesClick = { backStack.open(BookSeriesRoute(it)) },
+              onOpenPlayer = { openPlayer() },
+            )
+          }
+          entry<BookSeriesRoute> { route ->
+            BookSeriesScreen(
+              seriesKey = route.key,
+              onBack = { backStack.leave(route) },
+              onBookClick = { backStack.open(BookRoute(it)) },
+              onOpenPlayer = { openPlayer() },
+            )
           }
           // `route.bookId`, for the reason `entry<AlbumRoute>` above passes `route.albumId`:
           // Navigation 3 populates no `SavedStateHandle` argument from a key's own properties.

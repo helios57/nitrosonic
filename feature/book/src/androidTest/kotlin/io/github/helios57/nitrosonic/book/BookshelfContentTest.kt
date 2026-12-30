@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.ShelfSort
 import org.assertj.core.api.Assertions.assertThat
@@ -38,6 +39,7 @@ class BookshelfContentTest {
   val composeRule = createComposeRule()
 
   private val opened = mutableListOf<String>()
+  private val openedSeries = mutableListOf<String>()
   private val resumed = mutableListOf<String>()
   private val sorts = mutableListOf<ShelfSort>()
   private val filters = mutableListOf<ShelfFilter>()
@@ -47,6 +49,7 @@ class BookshelfContentTest {
       BookshelfContent(
         state = state,
         onBookClick = { opened += it },
+        onSeriesClick = { openedSeries += it },
         onResume = { resumed += it },
         onSort = { sorts += it },
         onFilter = { filters += it },
@@ -60,7 +63,7 @@ class BookshelfContentTest {
     sort: ShelfSort = ShelfSort.RECENT,
     filter: ShelfFilter = ShelfFilter.ALL,
     speeds: Map<String, Float> = emptyMap(),
-  ) = bookshelfUiState(books, speeds, sort, filter)
+  ) = bookshelfUiState(books, speeds, sort, filter, BookSeriesRules::of)
 
   private fun topOf(text: String): Float =
     composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
@@ -191,6 +194,22 @@ class BookshelfContentTest {
     assertThat(resumed).containsExactly(SECOND_STARTED_BOOK_ID)
     // Resuming is not opening: the row's own click opens the book screen, and a button that did
     // both would navigate twice.
+    assertThat(opened).isEmpty()
+  }
+
+  /** Also what holds the rules to Android's own regular expressions, which are not the JVM's. */
+  @Test
+  fun aSeriesIsOneRowThatOpensTheSeriesAndNoBook() {
+    val foxes = listOf("Füchse 10 – Schnee", "Folge 2: Das Licht", "Fuchse (3) Über Wasser")
+      .mapIndexed { index, title -> bookSummary(bookId = "f$index", title = title, author = "Füchse") }
+    show(shelf(foxes + unstartedBook()))
+
+    composeRule.onNodeWithText("Füchse 10 – Schnee").assertDoesNotExist()
+    composeRule.onNodeWithText(UNSTARTED_TITLE).assertIsDisplayed()
+    composeRule.onNodeWithText("3 books").assertIsDisplayed()
+    composeRule.onNodeWithText("Füchse").performClick()
+
+    assertThat(openedSeries).containsExactly(BookSeriesRules.of(foxes).single().key)
     assertThat(opened).isEmpty()
   }
 

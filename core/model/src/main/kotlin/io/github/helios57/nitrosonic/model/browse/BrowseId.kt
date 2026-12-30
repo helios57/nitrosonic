@@ -85,6 +85,12 @@ sealed interface BrowseId {
     override fun encode(): String = "$PREFIX$KIND_BOOK$SEPARATOR$bookId"
   }
 
+  /** Books that belong together, by the key [io.github.helios57.nitrosonic.model.BookSeries] gives them. Opens. */
+  data class BookSeries(val key: String) : BrowseId {
+    init { require(key.isNotEmpty()) { "a series has a key" } }
+    override fun encode(): String = "$PREFIX$KIND_BOOK_SERIES$SEPARATOR$key"
+  }
+
   /** Playable and browsable: playing it plays the album, opening it lists its tracks. */
   data class Album(val albumId: String) : BrowseId {
     init { require(albumId.isNotEmpty()) { "an album id may not be empty" } }
@@ -132,6 +138,7 @@ sealed interface BrowseId {
     const val KIND_LIBRARY: String = "library"
     const val KIND_SHUFFLE: String = "shuffle"
     const val KIND_BOOK: String = "book"
+    const val KIND_BOOK_SERIES: String = "book-series"
     const val KIND_ALBUM: String = "album"
     const val KIND_ARTIST: String = "artist"
 
@@ -171,6 +178,7 @@ sealed interface BrowseId {
         KIND_LIBRARY -> canonicalInt(payload)?.let(::Library)
         KIND_SHUFFLE -> canonicalInt(payload)?.let(::Shuffle)
         KIND_BOOK -> payload.takeIf { it.isNotEmpty() }?.let(::Book)
+        KIND_BOOK_SERIES -> payload.takeIf { it.isNotEmpty() }?.let(::BookSeries)
         KIND_ALBUM -> payload.takeIf { it.isNotEmpty() }?.let(::Album)
         KIND_ARTIST -> payload.takeIf { it.isNotEmpty() }?.let(::Artist)
         else -> null

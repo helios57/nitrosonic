@@ -209,6 +209,22 @@ class BrowseTreeBrowserTest {
   }
 
   @Test
+  fun theBooksOfOneSeriesAreOneRowInTheCar() {
+    graph.haveASeries()
+
+    val books = childIds(BrowseSurfaces.HINT_CAR, "nitrosonic/books")
+    val series = books.single { it.startsWith("nitrosonic/book-series/") }
+    assertThat(books).hasSize(10).doesNotContain("nitrosonic/book/bk-fox0")
+    assertThat(childIds(BrowseSurfaces.HINT_CAR, series))
+      .containsExactly("nitrosonic/book/bk-fox1", "nitrosonic/book/bk-fox0")
+    assertThat(childTitles(BrowseSurfaces.HINT_CAR, series)).containsExactly("2 · The Lamp", "10 · Snow")
+    val title = awaitResult(browser(null)) { it.getItem(series) }.value?.mediaMetadata?.title?.toString()
+    assertThat(title).isEqualTo("Moon Foxes")
+    assertThat(childrenResult(hint = null, parentId = "nitrosonic/book-series/gone").resultCode)
+      .isNotEqualTo(LibraryResult.RESULT_SUCCESS)
+  }
+
+  @Test
   fun aBookCarriesTheCompletionExtrasACarDrawsItsProgressPipFrom() {
     val books = children(BrowseSurfaces.HINT_CAR, "nitrosonic/books")
 

@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BookshelfScreen(
   onBookClick: (String) -> Unit,
+  onSeriesClick: (String) -> Unit,
   onOpenPlayer: () -> Unit,
   modifier: Modifier = Modifier,
   viewModel: BookshelfViewModel = hiltViewModel(),
@@ -87,6 +88,7 @@ fun BookshelfScreen(
   BookshelfContent(
     state = state,
     onBookClick = onBookClick,
+    onSeriesClick = onSeriesClick,
     // Play first, then navigate -- the order `LibraryScreen` records for its own shuffle rows:
     // navigating away first is what lets `stateIn(WhileSubscribed)` drop the state the resume
     // is being read out of.
@@ -105,6 +107,7 @@ fun BookshelfScreen(
 internal fun BookshelfContent(
   state: BookshelfUiState,
   onBookClick: (String) -> Unit,
+  onSeriesClick: (String) -> Unit,
   onResume: (String) -> Unit,
   onSort: (ShelfSort) -> Unit,
   onFilter: (ShelfFilter) -> Unit,
@@ -157,8 +160,11 @@ internal fun BookshelfContent(
                   }
                 }
               }
-              items(state.rest, key = { it.book.bookId }) { row ->
-                BookRow(row, onBookClick, onResume, coverArtUrl)
+              items(state.rest, key = ShelfEntry::key, contentType = { it is SeriesRow }) { entry ->
+                when (entry) {
+                  is ShelfRow -> BookRow(entry, onBookClick, onResume, coverArtUrl)
+                  is SeriesRow -> SeriesCard(entry, onSeriesClick, coverArtUrl)
+                }
               }
             } else if (state.continueListening.isEmpty()) {
               // With the chips still above it, which are the way out.
@@ -247,7 +253,7 @@ private fun SortButton(sort: ShelfSort, onSort: (ShelfSort) -> Unit, modifier: M
  * no position on the page, so a caller that wants it in the middle of a full screen says so.
  */
 @Composable
-private fun Centred(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun Centred(modifier: Modifier, content: @Composable () -> Unit) {
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
@@ -266,7 +272,7 @@ private fun Centred(modifier: Modifier, content: @Composable () -> Unit) {
  * at `outlineVariant` is a seam rather than a border. A 1dp rule here reads as a table.
  */
 @Composable
-private fun SectionHeader(text: String, trailing: @Composable () -> Unit = {}) {
+internal fun SectionHeader(text: String, trailing: @Composable () -> Unit = {}) {
   Column(
     modifier = Modifier.padding(top = NitrosonicSpacing.lg, bottom = NitrosonicSpacing.sm),
     verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.xs),
@@ -292,8 +298,68 @@ private fun SectionHeader(text: String, trailing: @Composable () -> Unit = {}) {
   }
 }
 
+/** A series: its books are behind it. The arrow is what tells it from a book. */
 @Composable
-private fun BookRow(
+private fun SeriesCard(
+  row: SeriesRow,
+  onSeriesClick: (String) -> Unit,
+  coverArtUrl: suspend (String, Int) -> String,
+) {
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier
+        .clickable { onSeriesClick(row.key) }
+        .padding(NitrosonicSpacing.md),
+      horizontalArrangement = Arrangement.spacedBy(NitrosonicSpacing.md),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      BookCover(
+        coverArtId = row.coverArtId,
+        sizePx = COVER_THUMBNAIL_PX,
+        contentDescription = null,
+        urlProvider = coverArtUrl,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.size(COVER_THUMBNAIL_DP.dp),
+      )
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.xs),
+      ) {
+        Text(
+          text = row.name,
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = TITLE_LINES,
+          overflow = TextOverflow.Ellipsis,
+        )
+        SecondLine(row.countLabel)
+      }
+      Icon(
+        NitrosonicIcons.ChevronRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun SecondLine(text: String) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+  )
+}
+
+@Composable
+internal fun BookRow(
   row: ShelfRow,
   onBookClick: (String) -> Unit,
   onResume: (String) -> Unit,
@@ -334,19 +400,13 @@ private fun BookRow(
         verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.xs),
       ) {
         Text(
-          text = book.title,
+          text = row.title,
           style = MaterialTheme.typography.titleSmall,
           color = MaterialTheme.colorScheme.onSurface,
           maxLines = TITLE_LINES,
           overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text = book.author,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        row.author?.let { SecondLine(it) }
         // Only for a book that has been started. A progress bar at zero and "under a minute left"
         // on every unopened book turns the shelf into a wall of identical rectangles.
         if (book.hasStarted) {

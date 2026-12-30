@@ -396,6 +396,23 @@ val coverageFloors: Map<String, List<CoverageFloor>> = mapOf(
   // Two `"CLASS"`-element rules, not one `"BUNDLE"` rule, and the difference is the whole point --
   // see this table's own doc above for what the BUNDLE form was hiding here.
   ":core:model" to listOf(
+    // Which books belong together: 76/88 on the JVM tier, 2026-12-30.
+    CoverageFloor(
+      counter = "BRANCH",
+      element = "CLASS",
+      minimum = BigDecimal("0.86"),
+      includes = listOf("io.github.helios57.nitrosonic.model.BookSeriesRules"),
+    ),
+    CoverageFloor(
+      counter = "BRANCH",
+      element = "CLASS",
+      minimum = BigDecimal("1.00"),
+      includes = listOf(
+        "io.github.helios57.nitrosonic.model.BookSeriesFinder",
+        "io.github.helios57.nitrosonic.model.BookSeriesRules.ByName",
+        "io.github.helios57.nitrosonic.model.PlaceInSeries",
+      ),
+    ),
     // What a thumb does to the rating, the playlist and the shuffle: 35/35 on the JVM tier, 2026-12-22.
     CoverageFloor(
       counter = "BRANCH",

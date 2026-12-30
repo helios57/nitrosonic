@@ -1,5 +1,7 @@
 package io.github.helios57.nitrosonic.book
 
+import io.github.helios57.nitrosonic.model.BookSeries
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.ShelfSort
 import org.assertj.core.api.Assertions.assertThat
@@ -18,7 +20,7 @@ class BookshelfUiStateTest {
     speeds: Map<String, Float> = emptyMap(),
     sort: ShelfSort = ShelfSort.RECENT,
     filter: ShelfFilter = ShelfFilter.ALL,
-  ) = bookshelfUiState(books, speeds, sort, filter)
+  ) = bookshelfUiState(books, speeds, sort, filter, BookSeriesRules::of)
 
   private fun content(
     books: List<BookSummary>,
@@ -27,7 +29,9 @@ class BookshelfUiStateTest {
     filter: ShelfFilter = ShelfFilter.ALL,
   ) = shelf(books, speeds, sort, filter) as BookshelfUiState.Content
 
-  private fun List<ShelfRow>.ids() = map { it.book.bookId }
+  private fun List<ShelfEntry>.ids() = map { it.key }
+
+  private fun List<ShelfEntry>.books() = map { it as ShelfRow }
 
   @Test
   fun `nothing loaded yet is loading, and no books is empty`() {
@@ -41,25 +45,49 @@ class BookshelfUiStateTest {
   }
 
   @Test
-  fun `most recent first is the repository's order, preserved exactly`() {
-    // That order is `BookSummaries.order`'s. A UI state that worked it out again would silently
-    // undo it.
-    val books = listOf(book("zed", started = false), book("alpha", started = false))
+  fun `most recent first puts what is finished last, and the rest by name`() {
+    val books = listOf(
+      book("new z", started = false),
+      book("old", started = true, finished = true).copy(lastPlayedAtEpochMs = 5L),
+      book("just done", started = true, finished = true).copy(lastPlayedAtEpochMs = 9L),
+      book("new a", started = false),
+    )
 
-    assertThat(content(books).rest.ids()).containsExactly("zed", "alpha")
+    assertThat(content(books).rest.ids()).containsExactly("new a", "new z", "just done", "old")
+  }
+
+  @Test
+  fun `asked for what is in progress, the one heard last is first`() {
+    val books = listOf(
+      book("a", started = true).copy(lastPlayedAtEpochMs = 3L),
+      book("b", started = true).copy(lastPlayedAtEpochMs = 7L),
+    )
+
+    assertThat(content(books, filter = ShelfFilter.IN_PROGRESS).rest.ids()).containsExactly("b", "a")
+    assertThat(content(books, sort = ShelfSort.TITLE, filter = ShelfFilter.IN_PROGRESS).rest.ids())
+      .containsExactly("a", "b")
   }
 
   @Test
   fun `by title and by author, whatever the case, and the same way every time`() {
     val books = listOf(
       book("1", started = false).copy(title = "beta", author = "Zola"),
-      book("3", started = false).copy(title = "Alpha", author = "adams"),
-      book("2", started = false).copy(title = "Alpha", author = "adams"),
-      book("4", started = false).copy(title = "Gamma", author = "Adams"),
+      book("3", started = false).copy(title = "alphabet", author = "adams a"),
+      book("2", started = false).copy(title = "Alpha", author = "Adams B"),
+      book("4", started = false).copy(title = "Gamma", author = "adams c"),
     )
 
     assertThat(content(books, sort = ShelfSort.TITLE).rest.ids()).containsExactly("2", "3", "1", "4")
-    assertThat(content(books, sort = ShelfSort.AUTHOR).rest.ids()).containsExactly("2", "3", "4", "1")
+    assertThat(content(books, sort = ShelfSort.AUTHOR).rest.ids()).containsExactly("3", "2", "4", "1")
+  }
+
+  @Test
+  fun `two rows of one name stand the same way every time`() {
+    val books = listOf("2", "1").map { book(it, started = false).copy(title = "Same") }
+    val each = { list: List<BookSummary> -> list.map { BookSeries(it.bookId, it.title, listOf(it)) } }
+
+    val content = bookshelfUiState(books, emptyMap(), ShelfSort.TITLE, ShelfFilter.ALL, each)
+    assertThat((content as BookshelfUiState.Content).rest.ids()).containsExactly("1", "2")
   }
 
   @Test
@@ -138,8 +166,8 @@ class BookshelfUiStateTest {
     val content =
       content(listOf(book("done", started = true, finished = true), book("new", started = false)))
 
-    assertThat(content.rest.map { it.remainingLabel }).containsExactly(FINISHED_LABEL, null)
-    assertThat(content.rest.map { it.percentLabel }).containsExactly(null, null)
+    assertThat(content.rest.books().map { it.remainingLabel }).containsExactly(null, FINISHED_LABEL)
+    assertThat(content.rest.books().map { it.percentLabel }).containsExactly(null, null)
   }
 
   @Test
@@ -178,7 +206,92 @@ class BookshelfUiStateTest {
 
     val content = content(books)
 
-    assertThat((content.continueListening + content.rest).map { it.book })
+    assertThat((content.continueListening + content.rest.books()).map { it.book })
       .containsExactlyInAnyOrderElementsOf(books)
+  }
+
+  /** Episode 1 is finished, 2 is being heard, 10 is new. Handed over in no order. */
+  private val foxes = listOf(
+    book("f10", started = false).copy(title = "Moon Foxes 10 - Snow", author = "Moon Foxes"),
+    book("f2", started = true).copy(title = "Folge 2: The Lamp", author = "Moon Foxes", coverArtId = "c2"),
+    book("f1", started = true, finished = true).copy(title = "Moon Foxes 1 - Hello", author = "Moon Foxes"),
+  )
+
+  private val alone = book("z", started = false).copy(title = "A Lone Book", author = "Zoe Berg")
+
+  @Test
+  fun `a series is one row with its count, and what is being heard is at the top as well`() {
+    val content = content(foxes + alone)
+
+    assertThat(content.continueListening.ids()).containsExactly("f2")
+    assertThat(content.rest).hasSize(2)
+    assertThat(content.rest[0].key).isEqualTo("z")
+    val series = content.rest[1] as SeriesRow
+    assertThat(series.name).isEqualTo("Moon Foxes")
+    assertThat(series.countLabel).isEqualTo("3 books · 1 finished")
+    // The first of its books that has one.
+    assertThat(series.coverArtId).isEqualTo("c2")
+  }
+
+  @Test
+  fun `nothing finished or everything finished is not said in numbers`() {
+    val none = foxes.map { it.copy(isFinished = false) }
+    val every = foxes.map { it.copy(isFinished = true) }
+
+    assertThat((content(none).rest.single() as SeriesRow).countLabel).isEqualTo("3 books")
+    assertThat((content(every).rest.single() as SeriesRow).countLabel).isEqualTo("3 books")
+  }
+
+  @Test
+  fun `a filter counts what it lets through, and a single book of a series is shown itself`() {
+    val two = foxes + foxes[0].copy(bookId = "f11", title = "Moon Foxes 11 - Ice")
+
+    val new = content(two, filter = ShelfFilter.NOT_STARTED).rest.single() as SeriesRow
+    assertThat(new.countLabel).isEqualTo("2 books")
+    val finished = content(two, filter = ShelfFilter.FINISHED).rest.single() as ShelfRow
+    assertThat(finished.key).isEqualTo("f1")
+    // Alone it needs its whole name.
+    assertThat(finished.title).isEqualTo("Moon Foxes 1 - Hello")
+  }
+
+  @Test
+  fun `a series stands among the books by its name, by title and by author`() {
+    val last = alone.copy(bookId = "y", title = "Yard", author = "Ada")
+
+    assertThat(content(foxes + alone + last, sort = ShelfSort.TITLE).rest.map { it.key })
+      .containsExactly("z", series(foxes).key, "y")
+    assertThat(content(foxes + alone + last, sort = ShelfSort.AUTHOR).rest.map { it.key })
+      .containsExactly("y", series(foxes).key, "z")
+  }
+
+  private fun series(books: List<BookSummary>) = BookSeriesRules.of(books).single()
+
+  @Test
+  fun `inside a series the books are in its order, without its name in front of each`() {
+    val state = bookSeriesUiState(series(foxes), mapOf("f2" to 2f)) as BookSeriesUiState.Content
+
+    assertThat(state.name).isEqualTo("Moon Foxes")
+    assertThat(state.countLabel).isEqualTo("3 books · 1 finished")
+    assertThat(state.books.map { it.title }).containsExactly("1 · Hello", "2 · The Lamp", "10 · Snow")
+    assertThat(state.books.map { it.author }).containsExactly(null, null, null)
+    assertThat(state.continueListening?.key).isEqualTo("f2")
+  }
+
+  @Test
+  fun `of several being heard the last one goes on, and of none nothing does`() {
+    val heard = foxes.mapIndexed { i, it ->
+      it.copy(positionMs = 5, isFinished = false, lastPlayedAtEpochMs = if (i == 0) 9L else 2L)
+    }
+    val new = foxes.map { it.copy(positionMs = 0, isFinished = false) }
+
+    assertThat((bookSeriesUiState(series(heard), emptyMap()) as BookSeriesUiState.Content).continueListening?.key)
+      .isEqualTo("f10")
+    assertThat((bookSeriesUiState(series(new), emptyMap()) as BookSeriesUiState.Content).continueListening)
+      .isNull()
+  }
+
+  @Test
+  fun `a series that has gone says so`() {
+    assertThat(bookSeriesUiState(null, emptyMap())).isEqualTo(BookSeriesUiState.NotFound)
   }
 }

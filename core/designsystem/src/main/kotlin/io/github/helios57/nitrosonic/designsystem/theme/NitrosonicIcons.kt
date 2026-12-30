@@ -430,6 +430,13 @@ object NitrosonicIcons {
     lineTo(19f, 9f)
   }
 
+  /** There is more behind this row. */
+  val ChevronRight: ImageVector = stroked("NitrosonicChevronRight") {
+    moveTo(9.5f, 6f)
+    lineTo(15.5f, 12f)
+    lineTo(9.5f, 18f)
+  }
+
   /** Two lines to hold a row by while it is dragged. */
   val DragHandle: ImageVector = stroked("NitrosonicDragHandle") {
     moveTo(5f, 9.5f)

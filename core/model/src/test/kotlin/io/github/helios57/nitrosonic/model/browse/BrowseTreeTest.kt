@@ -2,6 +2,8 @@ package io.github.helios57.nitrosonic.model.browse
 
 import io.github.helios57.nitrosonic.model.Album
 import io.github.helios57.nitrosonic.model.Artist
+import io.github.helios57.nitrosonic.model.BookSeries
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.LibraryRole
 import io.github.helios57.nitrosonic.model.MusicLibrary
@@ -411,6 +413,28 @@ class BrowseTreeTest {
     assertThat(nodes.map { it.durationMs }).containsExactly(5_400_000L, 180_000L)
     assertThat(nodes.map { it.mediaType })
       .containsExactly(BrowseMediaType.PLAYLIST, BrowseMediaType.PLAYLIST)
+  }
+
+  @Test
+  fun `the books of one series are one row, and open to their own names in its order`() {
+    val foxes = listOf("Moon Foxes 10 - Snow", "Moon Foxes 2 - The Lamp").mapIndexed { index, title ->
+      TEST_BOOK.copy(bookId = "f$index", title = title, author = "Moon Foxes")
+    }
+    val series = BookSeriesRules.of(foxes + TEST_BOOK.copy(bookId = "one", title = "A Lone Book", author = "Zoe"))
+
+    val shelf = BrowseTree.shelfNodes(series.reversed())
+    assertThat(shelf.map { it.title }).containsExactly("A Lone Book", "Moon Foxes")
+    assertThat(shelf.map { it.id })
+      .containsExactly(BrowseId.Book("one"), BrowseId.BookSeries(series.first { it.books.size == 2 }.key))
+    assertThat(shelf[1].subtitle).isEqualTo("2 books")
+    assertThat(shelf[1].isBrowsable to shelf[1].isPlayable).isEqualTo(true to false)
+
+    val twins = listOf("b", "a").map { BookSeries(it, "Same", listOf(TEST_BOOK.copy(bookId = it))) }
+    assertThat(BrowseTree.shelfNodes(twins).map { it.id }).containsExactly(BrowseId.Book("a"), BrowseId.Book("b"))
+
+    val inside = BrowseTree.seriesNodes(series.first { it.books.size == 2 })
+    assertThat(inside.map { it.title }).containsExactly("2 · The Lamp", "10 · Snow")
+    assertThat(inside.map { it.id }).containsExactly(BrowseId.Book("f1"), BrowseId.Book("f0"))
   }
 
   @Test

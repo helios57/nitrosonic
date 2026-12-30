@@ -480,6 +480,11 @@ It passed the same day: 405 is public in 178 countries.
 testers since 19:15, sent for production review at 19:29. Its device run was red afterwards: a second back right after the keyboard
 had gone closed the app. 0.4.7 mends that.
 
+### 407 went to the internal track and to production review, 2026-12-30
+
+`407 (0.4.7)` is the bundle from the workflow artifact `nitrosonic-v0.4.7` (run 52829458198), SHA-256 `9d076080…7589e4`. For internal
+testers since 21:12. Sent for production review at 22:37, after its device run was green; it replaces 406, which never went live.
+
 ### The two channels really are one certificate — measured 2026-09-08
 
 The argument for replacing Google's generated app signing key was that a GitHub-released APK and a

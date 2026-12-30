@@ -52,6 +52,8 @@ class BrowseIdTest {
     BrowseId.Shuffle(2),
     BrowseId.Book("al-7c3f"),
     BrowseId.Book("al-9911"),
+    BrowseId.BookSeries("al-7c3f"),
+    BrowseId.BookSeries("al-9911"),
     BrowseId.Album("al-7c3f"),
     BrowseId.Album("al-9911"),
     BrowseId.Artist("al-7c3f"),
@@ -80,6 +82,7 @@ class BrowseIdTest {
     is BrowseId.Library -> "Library"
     is BrowseId.Shuffle -> "Shuffle"
     is BrowseId.Book -> "Book"
+    is BrowseId.BookSeries -> "BookSeries"
     is BrowseId.Album -> "Album"
     is BrowseId.Artist -> "Artist"
     is BrowseId.Track -> "Track"
@@ -103,6 +106,7 @@ class BrowseIdTest {
       BrowseId.Library(2),
       BrowseId.Shuffle(1),
       BrowseId.Book("al-7c3f"),
+      BrowseId.BookSeries("moonfoxes"),
       BrowseId.Album("al-9911"),
       BrowseId.Artist("ar-0042"),
       BrowseId.Track("tr-abcdef"),
@@ -121,6 +125,7 @@ class BrowseIdTest {
       "nitrosonic/library/2",
       "nitrosonic/shuffle/1",
       "nitrosonic/book/al-7c3f",
+      "nitrosonic/book-series/moonfoxes",
       "nitrosonic/album/al-9911",
       "nitrosonic/artist/ar-0042",
       // Bare, with no prefix at all -- see BrowseId's own documentation. This is the one line in
@@ -144,6 +149,7 @@ class BrowseIdTest {
       "nitrosonic/library/2",
       "nitrosonic/shuffle/1",
       "nitrosonic/book/al-7c3f",
+      "nitrosonic/book-series/moonfoxes",
       "nitrosonic/album/al-9911",
       "nitrosonic/artist/ar-0042",
       "tr-abcdef",
@@ -162,6 +168,7 @@ class BrowseIdTest {
       BrowseId.Library(2),
       BrowseId.Shuffle(1),
       BrowseId.Book("al-7c3f"),
+      BrowseId.BookSeries("moonfoxes"),
       BrowseId.Album("al-9911"),
       BrowseId.Artist("ar-0042"),
       BrowseId.Track("tr-abcdef"),
@@ -206,6 +213,7 @@ class BrowseIdTest {
       "Library",
       "Shuffle",
       "Book",
+      "BookSeries",
       "Album",
       "Artist",
       "Track",
@@ -295,6 +303,7 @@ class BrowseIdTest {
       "nitrosonic/playlist/",
       "nitrosonic/book",            // a kind that requires a payload, given none
       "nitrosonic/book/",
+      "nitrosonic/book-series/",
       "nitrosonic/album/",
       "nitrosonic/artist/",
       "nitrosonic/shuffle",
@@ -304,7 +313,7 @@ class BrowseIdTest {
 
     assertThat(malformed.map { BrowseId.decode(it) }).containsExactly(
       null, null, null, null, null, null, null, null, null, null,
-      null, null, null, null, null, null, null, null, null, null,
+      null, null, null, null, null, null, null, null, null, null, null,
       // ...except the last: "NITROSONIC/root" does not carry the prefix, so it is a server id, and
       // treating it as one is the same rule that makes "nitroplayer" a track. Asserted here, beside
       // the rejections, because the boundary between "malformed node" and "bare track" is exactly
@@ -333,6 +342,9 @@ class BrowseIdTest {
     assertThatThrownBy { BrowseId.Book("") }
       .isInstanceOf(IllegalArgumentException::class.java)
       .hasMessageContaining("book")
+    assertThatThrownBy { BrowseId.BookSeries("") }
+      .isInstanceOf(IllegalArgumentException::class.java)
+      .hasMessageContaining("series")
     assertThatThrownBy { BrowseId.Album("") }
       .isInstanceOf(IllegalArgumentException::class.java)
       .hasMessageContaining("album")

@@ -65,6 +65,9 @@ object BrowseText {
   /** What a folder of playlists holds. Never none: it is there because they are. */
   fun playlistCountLabel(count: Int): String = "$count playlists"
 
+  /** What a series holds. Never one: a lone book is a book. */
+  fun bookCountLabel(count: Int): String = "$count books"
+
   /** "Part 2 of 3", from a zero-based [index]. */
   fun partLabel(index: Int, total: Int): String = "Part ${index + 1} of $total"
 }

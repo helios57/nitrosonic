@@ -6,6 +6,7 @@ import io.github.helios57.nitrosonic.designsystem.theme.NitrosonicIcons
 import io.github.helios57.nitrosonic.ui.navigation.AlbumRoute
 import io.github.helios57.nitrosonic.ui.navigation.ArtistRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookRoute
+import io.github.helios57.nitrosonic.ui.navigation.BookSeriesRoute
 import io.github.helios57.nitrosonic.ui.navigation.BookshelfRoute
 import io.github.helios57.nitrosonic.ui.navigation.FolderRoute
 import io.github.helios57.nitrosonic.ui.navigation.LibraryRoute
@@ -44,7 +45,7 @@ enum class TopLevelDestination(
     Albums -> key == LibraryRoute || key is AlbumRoute || key is ArtistRoute || key is SimilarSongsRoute
     Folders -> key is FolderRoute
     Playlists -> key == PlaylistsRoute || key is PlaylistFolderRoute || key is PlaylistRoute
-    Books -> key == BookshelfRoute || key is BookRoute
+    Books -> key == BookshelfRoute || key is BookSeriesRoute || key is BookRoute
     Waves -> key == WavesRoute || key is WaveEditorRoute
   }
 }

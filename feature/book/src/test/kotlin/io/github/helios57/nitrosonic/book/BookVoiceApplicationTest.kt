@@ -26,6 +26,7 @@ class BookVoiceApplicationTest {
   private val screens = listOf(
     "BookScreen.kt" to "internal fun BookContent(",
     "BookshelfScreen.kt" to "internal fun BookshelfContent(",
+    "BookSeriesScreen.kt" to "internal fun BookSeriesContent(",
     "BookPlayerScreen.kt" to "internal fun BookPlayerContent(",
   )
 
@@ -49,7 +50,7 @@ class BookVoiceApplicationTest {
     // Without this the test above passes just as happily against a typo in a filename or a renamed
     // composable -- it would find nothing to check and report nothing missing. Same shape as the
     // non-vacuity guard `LibraryUiStateTest` keeps on its own fixtures.
-    assertThat(screens).hasSize(3)
+    assertThat(screens).hasSize(4)
     screens.forEach { (file, signature) ->
       assertThat(bodyOf(file, signature))
         .describedAs("the body of %s in %s", signature, file)

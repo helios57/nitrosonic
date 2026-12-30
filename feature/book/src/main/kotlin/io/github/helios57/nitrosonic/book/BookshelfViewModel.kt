@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.helios57.nitrosonic.database.AudiobookRepository
 import io.github.helios57.nitrosonic.database.BrowseRepository
 import io.github.helios57.nitrosonic.database.ListeningSettings
+import io.github.helios57.nitrosonic.model.BookSeriesFinder
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.ShelfSort
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -54,7 +55,7 @@ interface BookshelfSource {
  * The shelf.
  *
  * Every rule about *what it shows* lives in [bookshelfUiState], which is pure and gated on the
- * fast tier. This class combines four flows, holds the filter and forwards the actions.
+ * fast tier. This class combines the flows, holds the filter and forwards the actions.
  *
  * [stateDispatcher] is where that function runs. A position is written every five seconds, and
  * sorting a few hundred books for it does not belong on the thread that draws them.
@@ -62,7 +63,7 @@ interface BookshelfSource {
 @HiltViewModel
 class BookshelfViewModel(
   private val source: BookshelfSource,
-  stateDispatcher: CoroutineDispatcher,
+  private val stateDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
   @Inject
@@ -89,6 +90,8 @@ class BookshelfViewModel(
     Dispatchers.Default,
   )
 
+  private val finder = BookSeriesFinder()
+
   /** Not stored: a filter forgotten overnight hides books, and nobody goes looking for why. */
   private val filter = MutableStateFlow(ShelfFilter.ALL)
 
@@ -100,13 +103,24 @@ class BookshelfViewModel(
    * something else, one of the two would be missed.
    */
   val uiState: StateFlow<BookshelfUiState> =
-    combine(source.bookshelf(), source.speeds(), source.sort(), filter, ::bookshelfUiState)
+    combine(source.bookshelf(), source.speeds(), source.sort(), filter) { books, speeds, sort, filter ->
+      bookshelfUiState(books, speeds, sort, filter, finder::of)
+    }
       .flowOn(stateDispatcher)
       .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = bookshelfUiState(null, emptyMap(), ShelfSort.RECENT, ShelfFilter.ALL),
+        initialValue = bookshelfUiState(null, emptyMap(), ShelfSort.RECENT, ShelfFilter.ALL, finder::of),
       )
+
+  /**
+   * One series of the shelf. A flow for each caller and not a state in here: this view model lives as
+   * long as the activity, and one that held "the open series" would show the last one first.
+   */
+  fun series(key: String): Flow<BookSeriesUiState> =
+    combine(source.bookshelf(), source.speeds()) { books, speeds ->
+      bookSeriesUiState(finder.of(books).firstOrNull { it.key == key }, speeds)
+    }.flowOn(stateDispatcher)
 
   fun setSort(sort: ShelfSort) {
     viewModelScope.launch { source.setSort(sort) }

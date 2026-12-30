@@ -1,5 +1,6 @@
 package io.github.helios57.nitrosonic.book
 
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.ShelfSort
 import kotlinx.coroutines.Dispatchers
@@ -94,28 +95,32 @@ class BookshelfViewModelTest {
   }
 
   @Test
-  fun `the shelf renders whatever the repository emits, in its order`() = runTest(dispatcher) {
+  fun `the shelf renders whatever the repository emits`() = runTest(dispatcher) {
     val source = FakeBookshelfSource()
     val viewModel = warm(source)
 
     source.shelf.value = listOf(book("zed", started = false), book("alpha", started = false))
     advanceUntilIdle()
 
-    assertThat(viewModel.rest()).containsExactly("zed", "alpha")
+    assertThat(viewModel.rest()).containsExactly("alpha", "zed")
   }
 
   @Test
   fun `a chosen order is stored, and the shelf follows what is stored`() = runTest(dispatcher) {
     val source = FakeBookshelfSource()
     val viewModel = warm(source)
-    source.shelf.value = listOf(book("zed", started = false), book("alpha", started = false))
+    source.shelf.value = listOf(
+      book("zed", started = false).copy(author = "Ada"),
+      book("alpha", started = false).copy(author = "Zoe"),
+    )
     advanceUntilIdle()
-
-    viewModel.setSort(ShelfSort.TITLE)
-    advanceUntilIdle()
-
-    assertThat(source.calls).containsExactly("setSort(TITLE)")
     assertThat(viewModel.rest()).containsExactly("alpha", "zed")
+
+    viewModel.setSort(ShelfSort.AUTHOR)
+    advanceUntilIdle()
+
+    assertThat(source.calls).containsExactly("setSort(AUTHOR)")
+    assertThat(viewModel.rest()).containsExactly("zed", "alpha")
   }
 
   @Test
@@ -151,7 +156,33 @@ class BookshelfViewModelTest {
 
   private fun BookshelfViewModel.content() = uiState.value as BookshelfUiState.Content
 
-  private fun BookshelfViewModel.rest() = content().rest.map { it.book.bookId }
+  private fun BookshelfViewModel.rest() = content().rest.map { it.key }
+
+  @Test
+  fun `an open series follows the shelf until it has gone`() = runTest(dispatcher) {
+    val source = FakeBookshelfSource()
+    val viewModel = BookshelfViewModel(source, dispatcher)
+    val foxes = listOf("Moon Foxes 1 - Hello", "Moon Foxes 2 - Snow")
+      .map { book(it, started = false).copy(title = it, author = "Moon Foxes") }
+    val seen = mutableListOf<BookSeriesUiState>()
+    source.shelf.value = foxes
+    val key = BookSeriesRules.of(foxes).single().key
+    // Not `backgroundScope`: `advanceUntilIdle` does not wait for work in it.
+    val page = launch { viewModel.series(key).collect { seen += it } }
+    advanceUntilIdle()
+    assertThat((seen.last() as BookSeriesUiState.Content).books.map { it.title })
+      .containsExactly("1 · Hello", "2 · Snow")
+
+    source.shelf.value = foxes.map { it.copy(isFinished = true) }
+    advanceUntilIdle()
+    assertThat((seen.last() as BookSeriesUiState.Content).books.map { it.remainingLabel })
+      .containsExactly(FINISHED_LABEL, FINISHED_LABEL)
+
+    source.shelf.value = emptyList()
+    advanceUntilIdle()
+    assertThat(seen.last()).isEqualTo(BookSeriesUiState.NotFound)
+    page.cancel()
+  }
 
   @Test
   fun `a shelf that empties again says so`() = runTest(dispatcher) {

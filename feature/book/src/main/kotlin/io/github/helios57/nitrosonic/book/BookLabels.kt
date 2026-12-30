@@ -34,6 +34,7 @@ internal const val LOADING_BOOKS_LABEL = "Loading books"
  * that person's only explanation, and it names the screen that fixes it.
  */
 internal const val NO_BOOKS_LABEL = "No audiobooks yet. Mark a library as audiobooks in setup."
+internal const val SERIES_NOT_FOUND_LABEL = "This series is no longer in your library."
 internal const val RESUME_LABEL = "Resume"
 
 /** Books there are, and the filter lets none of them through. */

@@ -2,6 +2,8 @@ package io.github.helios57.nitrosonic.database
 
 import io.github.helios57.nitrosonic.model.Album
 import io.github.helios57.nitrosonic.model.Artist
+import io.github.helios57.nitrosonic.model.BookSeries
+import io.github.helios57.nitrosonic.model.BookSeriesFinder
 import io.github.helios57.nitrosonic.model.LibraryRole
 import io.github.helios57.nitrosonic.model.MusicLibrary
 import io.github.helios57.nitrosonic.model.Playlist
@@ -48,13 +50,16 @@ class BrowseTreeRepository @Inject constructor(
   private val shuffleRepository: ShuffleRepository,
   private val playlistRepository: PlaylistRepository,
 ) {
+  private val series = BookSeriesFinder()
 
   suspend fun children(id: BrowseId, surface: BrowseSurface): List<BrowseNode>? = when (id) {
     BrowseId.Root -> rootChildren(surface)
 
     BrowseId.Continue -> BrowseTree.continueNodes(bookshelf.books(), surface.continueLimit)
 
-    BrowseId.Books -> BrowseTree.bookNodes(bookshelf.books())
+    BrowseId.Books -> BrowseTree.shelfNodes(series.of(bookshelf.books()))
+
+    is BrowseId.BookSeries -> seriesWith(id.key)?.let(BrowseTree::seriesNodes)
 
     BrowseId.Albums -> BrowseTree.albumsNodes(
       librariesWithRole(LibraryRole.MUSIC),
@@ -113,6 +118,7 @@ class BrowseTreeRepository @Inject constructor(
       rootChildren(surface).firstOrNull { it.id == id }
     is BrowseId.Library -> BrowseTree.libraryNodes(libraries()).firstOrNull { it.id == id }
     is BrowseId.Book -> bookshelf.book(id.bookId)?.let { BrowseTree.bookNodes(listOf(it)).single() }
+    is BrowseId.BookSeries -> seriesWith(id.key)?.let { BrowseTree.shelfNodes(listOf(it)).single() }
     is BrowseId.Album ->
       browseRepository.album(id.albumId)?.let { BrowseTree.artistChildren(listOf(it)).single() }
     is BrowseId.Artist -> musicArtists().firstOrNull { it.id == id.artistId }
@@ -190,6 +196,7 @@ class BrowseTreeRepository @Inject constructor(
 
     BrowseId.Root, BrowseId.Continue, BrowseId.Books, BrowseId.Albums, BrowseId.Artists,
     BrowseId.Libraries, BrowseId.Playlists, is BrowseId.PlaylistFolder, is BrowseId.Library, is BrowseId.Artist,
+    is BrowseId.BookSeries,
     -> null
   }
 
@@ -317,6 +324,9 @@ class BrowseTreeRepository @Inject constructor(
       hasMusic = libraries.any { it.role == LibraryRole.MUSIC },
     )
   }
+
+  private suspend fun seriesWith(key: String): BookSeries? =
+    series.of(bookshelf.books()).firstOrNull { it.key == key }
 
   private suspend fun libraries(): List<MusicLibrary> = libraryRepository.libraries.first()
 

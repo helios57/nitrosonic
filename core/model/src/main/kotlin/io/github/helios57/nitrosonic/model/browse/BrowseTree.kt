@@ -2,6 +2,8 @@ package io.github.helios57.nitrosonic.model.browse
 
 import io.github.helios57.nitrosonic.model.Album
 import io.github.helios57.nitrosonic.model.Artist
+import io.github.helios57.nitrosonic.model.BookSeries
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.LibraryRole
 import io.github.helios57.nitrosonic.model.MusicLibrary
@@ -89,6 +91,28 @@ object BrowseTree {
         compareBy(String.CASE_INSENSITIVE_ORDER, BookSummary::title).thenBy(BookSummary::bookId),
       )
       .map(::bookNode)
+
+  /** The books as a shelf: one row for a series, and the lone books between them, by name. */
+  fun shelfNodes(shelf: List<BookSeries>): List<BrowseNode> = shelf
+    .sortedWith(compareBy(BookSeriesRules.ByName, BookSeries::name).thenBy(BookSeries::key))
+    .map { series ->
+      if (series.books.size == 1) {
+        bookNode(series.books.single())
+      } else {
+        folder(
+          BrowseId.BookSeries(series.key),
+          series.name,
+          BrowseMediaType.FOLDER_MIXED,
+          BrowseStyle.LIST,
+          subtitle = BrowseText.bookCountLabel(series.books.size),
+        )
+      }
+    }
+
+  /** The books of one series, in its order, without its name in front of each. */
+  fun seriesNodes(series: BookSeries): List<BrowseNode> = series.books.map { book ->
+    bookNode(book).copy(title = BookSeriesRules.place(book.title, series.key).fullTitle)
+  }
 
   /** One book's files, in the order given, numbered for a listener who cannot see a file name. */
   fun bookChildren(files: List<Song>): List<BrowseNode> =

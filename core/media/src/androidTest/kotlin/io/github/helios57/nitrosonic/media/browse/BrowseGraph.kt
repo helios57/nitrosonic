@@ -92,6 +92,15 @@ class BrowseGraph private constructor(
   /** Next to the credentials file, and deleted with it: no saved queue unless a test writes one. */
   val queueStore: QueueStore = QueueStore(File(storeFile.parentFile, "${storeFile.name}.queue.json"))
 
+  /** Two books of one series beside the others, the later one first. */
+  fun haveASeries() = runBlocking {
+    val foxes = listOf("Moon Foxes 10 - Snow", "Moon Foxes 2 - The Lamp").mapIndexed { index, name ->
+      album("bk-fox$index", AUDIOBOOK_LIBRARY_ID, name, "ar-narrator", "Moon Foxes", 0, 0)
+    }
+    database.browseDao()
+      .replaceLibraryContents(AUDIOBOOK_LIBRARY_ID, BOOK_ARTISTS, BOOK_ALBUMS + foxes, BOOK_SONGS)
+  }
+
   /** Puts playlists of [mediaIds] on the server, in that order, and reads them onto the phone. */
   fun havePlaylists(vararg lists: Pair<String, List<String>>) = runBlocking {
     artSource.playlists.clear()

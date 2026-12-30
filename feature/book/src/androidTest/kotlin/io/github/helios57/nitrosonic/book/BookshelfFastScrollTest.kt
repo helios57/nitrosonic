@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.helios57.nitrosonic.designsystem.component.FAST_SCROLL_BAR_TAG
+import io.github.helios57.nitrosonic.model.BookSeriesRules
 import io.github.helios57.nitrosonic.model.BookSummary
 import io.github.helios57.nitrosonic.model.ShelfSort
 import org.assertj.core.api.Assertions.assertThat
@@ -35,8 +36,9 @@ class BookshelfFastScrollTest {
   private fun show(books: List<BookSummary>) {
     composeRule.setContent {
       BookshelfContent(
-        state = bookshelfUiState(books, emptyMap(), ShelfSort.RECENT, ShelfFilter.ALL),
+        state = bookshelfUiState(books, emptyMap(), ShelfSort.RECENT, ShelfFilter.ALL, BookSeriesRules::of),
         onBookClick = {},
+        onSeriesClick = {},
         onResume = {},
         onSort = {},
         onFilter = {},
@@ -58,7 +60,8 @@ class BookshelfFastScrollTest {
     bookSummary(
       bookId = "book-$index",
       title = "${'A' + index} Book",
-      author = "Author $index",
+      // Not "Author 1", "Author 2": those would be one series.
+      author = "${'A' + index} Reader",
       positionMs = 0L,
     )
   }
