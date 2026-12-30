@@ -32,20 +32,32 @@ class SearchKeyboardJourneyTest {
   val composeRule = createAndroidComposeRule<MainActivity>()
 
   @Test
-  fun backPutsTheKeyboardAwayFirstAndLeavesTheSearchOnlyAfterThat() {
+  fun backPutsTheKeyboardAwayFirstAndLeavesTheSearchOnlyAfterThat() = backTwice(Espresso::pressBack)
+
+  /**
+   * The same when the key comes to the app and not to the keyboard. The search must hold on to it all
+   * along: while it stood aside for the keyboard, a back that came in between closed the app.
+   */
+  @Test
+  fun aBackTheKeyboardDoesNotTakeIsNotTheWayOutOfTheApp() = backTwice {
+    composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+  }
+
+  private fun backTwice(back: () -> Unit) {
     composeRule.reachLibraryScreen()
     composeRule.onNodeWithText(SEARCH).performClick()
     awaitKeyboard(shown = true)
     composeRule.onNodeWithText(SEARCH).performTextInput(QUERY)
     composeRule.waitUntil("the search to be on", TIMEOUT_MILLIS) { searching() }
 
-    Espresso.pressBack()
+    back()
+    check(!composeRule.activity.isFinishing) { "back closed the app" }
     awaitKeyboard(shown = false)
     composeRule.waitForIdle()
     composeRule.onNodeWithText(QUERY).assertExists("the search went away with the keyboard")
     check(searching()) { "the search went away with the keyboard" }
 
-    Espresso.pressBack()
+    back()
     composeRule.waitUntil("the search to be left", TIMEOUT_MILLIS) { !searching() }
   }
 

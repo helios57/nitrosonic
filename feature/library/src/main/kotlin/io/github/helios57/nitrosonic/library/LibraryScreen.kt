@@ -5,13 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,10 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.helios57.nitrosonic.database.AlbumSort
@@ -162,7 +163,6 @@ internal class LibraryActions(
  * `internal`, so that this module's tests can draw it from a state built by hand. The seeded
  * library has one album, and the letters down the side need more than that to be drawn at all.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryScreen(
   uiState: LibraryUiState,
@@ -183,10 +183,15 @@ internal fun LibraryScreen(
   val scope = rememberCoroutineScope()
 
   // Back is out of the search first. It would leave the app otherwise, with the search still there.
-  // Not while the keyboard is up, though: back is how it is put away, and Android gives the key to
-  // whoever asked last, which is this search on its first letter and not the keyboard.
-  BackHandler(enabled = !content?.query.isNullOrEmpty() && !WindowInsets.isImeVisible) {
-    actions.onQueryChanged("")
+  // While the keyboard is up, back puts that away and keeps the search. Android gives the key to
+  // whoever asked last, which is this search on its first letter and not the keyboard. Standing aside
+  // while it is up is no answer: the search got the key back a moment after the keyboard had gone, and
+  // a second back in that moment closed the app. For the same reason it is asked for at the press.
+  val view = LocalView.current
+  val keyboard = LocalSoftwareKeyboardController.current
+  BackHandler(enabled = !content?.query.isNullOrEmpty()) {
+    val keyboardUp = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    if (keyboardUp) keyboard?.hide() else actions.onQueryChanged("")
   }
 
   Box(modifier = modifier) {

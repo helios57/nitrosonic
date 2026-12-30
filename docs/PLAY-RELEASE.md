@@ -472,6 +472,13 @@ Play recommends, without blocking: symbols for the native code, and a look at ed
 `405 (0.4.5)` is the bundle from the workflow artifact `nitrosonic-v0.4.5` (run 52654796667), SHA-256 `ae1aa41a…72f67a`. For internal
 testers since 02:39, sent for production review at 02:50, all countries, reported by the session that uploads. 404 was still in
 review and never went live: every replacement starts the review again, so 400 is what the public has until 405 passes.
+It passed the same day: 405 is public in 178 countries.
+
+### 406 went to the internal track and to production review, 2026-12-30
+
+`406 (0.4.6)` is the bundle from the workflow artifact `nitrosonic-v0.4.6` (run 52809479408), SHA-256 `78d31734…f1b496`. For internal
+testers since 19:15, sent for production review at 19:29. Its device run was red afterwards: a second back right after the keyboard
+had gone closed the app. 0.4.7 mends that.
 
 ### The two channels really are one certificate — measured 2026-09-08
 
