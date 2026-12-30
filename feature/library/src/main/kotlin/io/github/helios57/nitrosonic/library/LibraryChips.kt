@@ -22,11 +22,10 @@ import io.github.helios57.nitrosonic.model.LibraryRole
  * representative one. A clipped chip is a library the user cannot select at all, on the one screen
  * whose job is selecting one.
  *
- * **One row, three tabs.** Albums, folders and playlists all draw this, because "which library am I
- * browsing" is one question with one answer -- `LibrarySelection` is a `@Singleton` for the same
- * reason -- and a second copy of this composable is how two tabs end up disagreeing about which
- * chip is lit. It used to be private to the albums screen, which is why the folders and playlists
- * tabs had no way to be filtered at all.
+ * **One row, three tabs.** Albums, folders and playlists all draw this. For the first two "which
+ * library am I browsing" is one question with one answer, `LibrarySelection`; the playlists have a
+ * filter of their own, see `PlaylistsViewModel`. It used to be private to the albums screen, which is
+ * why the other tabs had no way to be filtered at all.
  *
  * **A chip is tinted by what its library holds, which is the tint the user chose in setup.**
  * `Color.kt` reserves `primary` for music and `tertiary` for audiobooks, and setup teaches that
@@ -39,6 +38,9 @@ import io.github.helios57.nitrosonic.model.LibraryRole
  * Only the *selected* colours are named. An unselected chip is an outline in both voices, and
  * tinting the outlines would turn a row of libraries into a colour key nobody asked for.
  *
+ * **"All" is only where [onAllSelected] is given.** The playlists take it, because a list of playlists
+ * can be everybody's at once. Albums and folders do not: Shuffle there means one library.
+ *
  * Callers draw this behind [LibraryFilterState.offersChoice] rather than it returning early on its
  * own: a screen that lays its rows out in a `LazyColumn` needs to know whether to emit an `item` at
  * all, and a composable that renders nothing still costs that item its inter-row spacing.
@@ -49,12 +51,20 @@ internal fun LibraryChips(
   state: LibraryFilterState,
   onLibrarySelected: (Int) -> Unit,
   modifier: Modifier = Modifier,
+  onAllSelected: (() -> Unit)? = null,
 ) {
   FlowRow(
     horizontalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
     verticalArrangement = Arrangement.spacedBy(NitrosonicSpacing.sm),
     modifier = modifier.fillMaxWidth(),
   ) {
+    if (onAllSelected != null) {
+      FilterChip(
+        selected = state.selectedLibraryId == null,
+        onClick = onAllSelected,
+        label = { Text(ALL_LIBRARIES_LABEL) },
+      )
+    }
     state.libraries.forEach { library ->
       val audiobooks = library.role == LibraryRole.AUDIOBOOKS
       FilterChip(
@@ -77,3 +87,5 @@ internal fun LibraryChips(
     }
   }
 }
+
+internal const val ALL_LIBRARIES_LABEL = "All"

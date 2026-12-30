@@ -80,7 +80,7 @@ internal fun PlaylistsScreen(
   onOpenFolder: (String) -> Unit,
   onOpenPlaylist: (String) -> Unit,
   onNewPlaylist: () -> Unit,
-  onLibrarySelected: (Int) -> Unit,
+  onLibrarySelected: (Int?) -> Unit,
   onRetry: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -111,7 +111,11 @@ internal fun PlaylistsScreen(
               state.outOfDate?.let { NoticeWithRetry(outOfDateNotice(it), onRetry) }
               // At the top only, for the reason the library's own folders have them only there.
               if (folder.isEmpty() && state.filter.offersChoice) {
-                LibraryChips(state = state.filter, onLibrarySelected = onLibrarySelected)
+                LibraryChips(
+                  state = state.filter,
+                  onLibrarySelected = onLibrarySelected,
+                  onAllSelected = { onLibrarySelected(null) },
+                )
               }
               NewPlaylistRow(onClick = onNewPlaylist)
             }

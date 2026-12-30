@@ -339,13 +339,53 @@ class PlaylistViewModelsTest {
   // switching library re-folds what is stored rather than re-reading the server.
 
   @Test
-  fun `switching library shows that library's playlists without asking the server`() = runTest {
-    // The defect this guards: a filter wired as a re-fetch, one request per tap on a chip.
+  fun `every playlist is shown at first, whichever library is browsed elsewhere`() = runTest {
     val source = FakePlaylistSource(listOf(music, books))
     source.selectedLibraryId.value = 1
     source.listing.value = StoredPlaylists(emptyList(), mapOf("p1" to setOf(1), "p2" to setOf(2)))
     source.playlistsAnswer = { listOf(roadTrip, bedtime) }
     val vm = warm(source)
+    advanceUntilIdle()
+
+    val all = vm.uiState.value as PlaylistsUiState.Content
+    assertThat(all.playlists).containsExactly(roadTrip, bedtime)
+    assertThat(all.filter.selectedLibraryId).isNull()
+
+    vm.selectLibrary(2)
+    advanceUntilIdle()
+    assertThat((vm.uiState.value as PlaylistsUiState.Content).playlists).containsExactly(bedtime)
+    assertThat(source.selectedLibraryId.value).describedAs("the albums stay where they were").isEqualTo(1)
+
+    vm.selectLibrary(null)
+    advanceUntilIdle()
+    assertThat(vm.uiState.value).isEqualTo(all)
+  }
+
+  @Test
+  fun `a chosen library the server no longer has shows every playlist again`() = runTest {
+    val source = FakePlaylistSource(listOf(music, books))
+    source.listing.value = StoredPlaylists(emptyList(), mapOf("p1" to setOf(1), "p2" to setOf(2)))
+    source.playlistsAnswer = { listOf(roadTrip, bedtime) }
+    val vm = warm(source)
+    vm.selectLibrary(2)
+    advanceUntilIdle()
+
+    source.libraries.value = listOf(music, books.copy(id = 3))
+    advanceUntilIdle()
+
+    val state = vm.uiState.value as PlaylistsUiState.Content
+    assertThat(state.playlists).containsExactly(roadTrip, bedtime)
+    assertThat(state.filter.selectedLibraryId).isNull()
+  }
+
+  @Test
+  fun `switching library shows that library's playlists without asking the server`() = runTest {
+    // The defect this guards: a filter wired as a re-fetch, one request per tap on a chip.
+    val source = FakePlaylistSource(listOf(music, books))
+    source.listing.value = StoredPlaylists(emptyList(), mapOf("p1" to setOf(1), "p2" to setOf(2)))
+    source.playlistsAnswer = { listOf(roadTrip, bedtime) }
+    val vm = warm(source)
+    vm.selectLibrary(1)
     advanceUntilIdle()
     assertThat((vm.uiState.value as PlaylistsUiState.Content).playlists).containsExactly(roadTrip)
 

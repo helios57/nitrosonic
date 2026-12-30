@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -166,9 +168,12 @@ class PlaylistScreenTest {
     )
 
     composeRule.onNodeWithText(NO_PLAYLISTS_IN_LIBRARY_LABEL).assertIsDisplayed()
+    composeRule.onNodeWithText("Music").assertIsSelected()
+    composeRule.onNodeWithText(ALL_LIBRARIES_LABEL).assertIsNotSelected()
     composeRule.onNodeWithText("Audiobooks").performClick()
+    composeRule.onNodeWithText(ALL_LIBRARIES_LABEL).performClick()
 
-    assertThat(actions).containsExactly("library(2)")
+    assertThat(actions).containsExactly("library(2)", "library(null)")
   }
 
   @Test

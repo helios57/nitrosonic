@@ -460,6 +460,13 @@ Before a production release with the companion part, confirm the data safety for
 `400 (0.4.0)` passed its review and became public on Google Play. `403 (0.4.3)` was sent for production review the same
 day at 20:57, after the owner's direct yes.
 
+### 404 went to the internal track and to production review, 2026-12-30
+
+`404 (0.4.4)` is the bundle from the workflow artifact `nitrosonic-v0.4.4`, SHA-256 `b74e5ec2…eb0930`. For internal testers since
+02:10, sent for production review at 02:19, all countries, with the new full description, reported by the session that uploads.
+403 had never left its review; that one was cancelled and replaced. Data safety unchanged.
+Play recommends, without blocking: symbols for the native code, and a look at edge-to-edge display and its deprecated calls.
+
 ### The two channels really are one certificate — measured 2026-09-08
 
 The argument for replacing Google's generated app signing key was that a GitHub-released APK and a

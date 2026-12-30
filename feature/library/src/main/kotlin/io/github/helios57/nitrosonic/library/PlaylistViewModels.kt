@@ -116,12 +116,21 @@ class PlaylistsViewModel(
   private val refreshed = MutableStateFlow<PlaylistsRefresh>(PlaylistsRefresh.Running)
   private var refreshing: Job? = null
 
+  /**
+   * The library to show the playlists of, null being all of them, which is how it starts. Its own and
+   * not `LibrarySelection`: that one always names a library, and so hid the playlists of every other.
+   */
+  private val chosen = MutableStateFlow<Int?>(null)
+
   val uiState: StateFlow<PlaylistsUiState> =
     combine(
       source.stored(),
       refreshed,
       // Switching library re-folds what is stored; it asks the server nothing.
-      combine(source.libraries, source.selectedLibraryId, ::LibraryFilterState),
+      combine(source.libraries, chosen) { libraries, id ->
+        // One the server no longer has cannot be switched off again: nothing on the screen names it.
+        LibraryFilterState(libraries, id?.takeIf { libraries.any { library -> library.id == it } })
+      },
       source.kept(),
       ::playlistsContent,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), PlaylistsUiState.Loading)
@@ -132,8 +141,10 @@ class PlaylistsViewModel(
     source.resumeDownloads()
   }
 
-  /** Switches library, for every browse screen at once -- see `LibrarySelection`. */
-  fun selectLibrary(id: Int) = source.selectLibrary(id)
+  /** Shows the playlists of one library, or of all of them for null. Only here: see [chosen]. */
+  fun selectLibrary(id: Int?) {
+    chosen.value = id
+  }
 
   private var shown = false
 

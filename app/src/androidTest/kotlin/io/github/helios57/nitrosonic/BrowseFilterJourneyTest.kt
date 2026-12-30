@@ -2,6 +2,7 @@ package io.github.helios57.nitrosonic
 
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -105,6 +106,8 @@ class BrowseFilterJourneyTest {
     // Both chips, so this cannot pass on a row that lost one of its libraries.
     composeRule.onNodeWithTextOutsideMiniPlayer(MUSIC_LIBRARY).assertIsDisplayed()
     composeRule.onNodeWithTextOutsideMiniPlayer(AUDIOBOOK_LIBRARY).assertIsDisplayed()
+    // And the way to see everybody's at once, which is how the list starts.
+    composeRule.onNodeWithTextOutsideMiniPlayer(ALL_LIBRARIES).assertIsSelected()
     // `Failed` renders this and `Content` never does. Without it the assertions above would be
     // satisfied by a screen that could not reach the server at all -- the chip row is drawn from
     // the mirror, which works offline, while the list itself is not.
@@ -143,6 +146,7 @@ class BrowseFilterJourneyTest {
     /** `ci/configure-libraries.sh` names them; the chips carry the server's strings. */
     const val MUSIC_LIBRARY = "Music"
     const val AUDIOBOOK_LIBRARY = "Audiobooks"
+    const val ALL_LIBRARIES = "All"
 
     /**
      * The top of each library's tree, per `ci/fixtures/`: `Music/Test Artist/Test Album/...` and
