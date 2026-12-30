@@ -155,13 +155,15 @@ class QueueContinuerTest {
     harness.onMain {
       answer = { found.map(::song) }
       harness.player.shuffleModeEnabled = true
-    }
-    play(*Array(8) { item("s$it") })
-    harness.awaitState(Player.STATE_READY)
-    harness.onMain {
+      harness.player.setMediaItems(List(8) { item("s$it") })
       order = playOrder()
-      harness.player.seekTo(order.last(), 0)
+      // Not wherever the lot put "s0": last in one run of eight, and then the queue is asked about twice.
+      harness.player.seekTo(order.first(), 0)
+      harness.player.prepare()
+      harness.player.play()
     }
+    harness.awaitState(Player.STATE_READY)
+    harness.onMain { harness.player.seekTo(order.last(), 0) }
     harness.await("the queue to go on") { harness.player.mediaItemCount == 16 }
     assertThat(harness.onMain { asked.single() }).isEqualTo(order.map { "s$it" })
     val after = harness.onMain { playOrder().map { harness.player.getMediaItemAt(it).mediaId } }
