@@ -5,10 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -159,6 +162,7 @@ internal class LibraryActions(
  * `internal`, so that this module's tests can draw it from a state built by hand. The seeded
  * library has one album, and the letters down the side need more than that to be drawn at all.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryScreen(
   uiState: LibraryUiState,
@@ -179,7 +183,11 @@ internal fun LibraryScreen(
   val scope = rememberCoroutineScope()
 
   // Back is out of the search first. It would leave the app otherwise, with the search still there.
-  BackHandler(enabled = !content?.query.isNullOrEmpty()) { actions.onQueryChanged("") }
+  // Not while the keyboard is up, though: back is how it is put away, and Android gives the key to
+  // whoever asked last, which is this search on its first letter and not the keyboard.
+  BackHandler(enabled = !content?.query.isNullOrEmpty() && !WindowInsets.isImeVisible) {
+    actions.onQueryChanged("")
+  }
 
   Box(modifier = modifier) {
     LazyColumn(
