@@ -467,6 +467,12 @@ day at 20:57, after the owner's direct yes.
 403 had never left its review; that one was cancelled and replaced. Data safety unchanged.
 Play recommends, without blocking: symbols for the native code, and a look at edge-to-edge display and its deprecated calls.
 
+### 405 went to the internal track and to production review, 2026-12-30
+
+`405 (0.4.5)` is the bundle from the workflow artifact `nitrosonic-v0.4.5` (run 52654796667), SHA-256 `ae1aa41a…72f67a`. For internal
+testers since 02:39, sent for production review at 02:50, all countries, reported by the session that uploads. 404 was still in
+review and never went live: every replacement starts the review again, so 400 is what the public has until 405 passes.
+
 ### The two channels really are one certificate — measured 2026-09-08
 
 The argument for replacing Google's generated app signing key was that a GitHub-released APK and a
